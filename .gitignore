@@ -1,0 +1,14 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.vite/
+coverage/
+test-results/
+playwright-report/
+*.local
+.spiderloop/
+.playwright-mcp/
+*.jks
+*.keystore
+*.p12
+*.pfx

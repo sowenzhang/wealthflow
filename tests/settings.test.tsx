@@ -1,0 +1,43 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import { Settings } from '../src/features/Settings';
+import { syntheticPlan } from './fixtures';
+
+describe('settings draft discard', () => {
+  it('restores every field from the current saved plan, clears errors/draft, and does not save', async () => {
+    const user = userEvent.setup();
+    const original = syntheticPlan();
+    const save = vi.fn();
+    const draft = vi.fn();
+    const { rerender } = render(<Settings plan={original} busy={false} save={save} onDraftChange={draft} />);
+    await user.type(screen.getByLabelText('Plan name'), ' modified');
+    await user.clear(screen.getByLabelText('Projection start date'));
+    await user.type(screen.getByLabelText('Projection start date'), '2028-03-01');
+    await user.selectOptions(screen.getByLabelText('Forecast length'), '3');
+    await user.clear(screen.getByLabelText('Contribution target (%)'));
+    await user.type(screen.getByLabelText('Contribution target (%)'), '35');
+    await user.clear(screen.getByLabelText('Minimum cash per spendable account (USD)'));
+    await user.type(screen.getByLabelText('Minimum cash per spendable account (USD)'), '5000');
+    await user.clear(screen.getByLabelText('Monthly essential reserve (USD)'));
+    await user.type(screen.getByLabelText('Monthly essential reserve (USD)'), '2000');
+    await user.selectOptions(screen.getByLabelText('Reserve day of month'), 'last-day');
+    await user.click(screen.getByLabelText('Use my hypothetical asset returns'));
+    const latest = { ...original, displayName: 'Synthetic latest baseline' };
+    rerender(<Settings plan={latest} busy={false} save={save} onDraftChange={draft} />);
+    await user.click(screen.getByRole('button', { name: 'Discard settings changes' }));
+    expect(screen.getByLabelText('Plan name')).toHaveValue(latest.displayName);
+    expect(screen.getByLabelText('Projection start date')).toHaveValue('2028-02-01');
+    expect(screen.getByLabelText('Forecast length')).toHaveValue('12');
+    expect(screen.getByLabelText('Contribution target (%)')).toHaveValue('25');
+    expect(screen.getByLabelText('Minimum cash per spendable account (USD)')).toHaveValue('1000.00');
+    expect(screen.getByLabelText('Monthly essential reserve (USD)')).toHaveValue('3000.00');
+    expect(screen.getByLabelText('Reserve day of month')).toHaveValue('1');
+    expect(screen.getByLabelText('Reserve funding account')).toHaveValue('checking');
+    expect(screen.getByLabelText('Use my hypothetical asset returns')).not.toBeChecked();
+    expect(screen.getByLabelText('Plan name')).toHaveFocus();
+    expect(draft).toHaveBeenLastCalledWith(false);
+    expect(save).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+});

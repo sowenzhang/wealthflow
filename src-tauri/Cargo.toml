@@ -1,0 +1,21 @@
+[package]
+name = "wealthflow"
+version = "0.1.0"
+description = "A private, offline savings and accumulation planner"
+repository = "https://github.com/sowenzhang/wealthflow"
+edition = "2024"
+rust-version = "1.90"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+name = "app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.7.1", features = [] }
+
+[dependencies]
+tauri = { version = "2.12.1", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"

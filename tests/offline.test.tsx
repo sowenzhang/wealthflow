@@ -1,0 +1,127 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { OfflineSupport } from '../src/features/OfflineSupport';
+import { App } from '../src/App';
+import { createPlanRepository } from '../src/storage/repository';
+import { syntheticPlan } from './fixtures';
+import { openSettings } from './ui-helpers';
+
+const originalWorker = Object.getOwnPropertyDescriptor(navigator, 'serviceWorker');
+const originalSecure = Object.getOwnPropertyDescriptor(window, 'isSecureContext');
+const originalStorage = Object.getOwnPropertyDescriptor(navigator, 'storage');
+
+afterEach(() => {
+  if (originalWorker) Object.defineProperty(navigator, 'serviceWorker', originalWorker);
+  else Reflect.deleteProperty(navigator, 'serviceWorker');
+  if (originalSecure) Object.defineProperty(window, 'isSecureContext', originalSecure);
+  else Reflect.deleteProperty(window, 'isSecureContext');
+  if (originalStorage) Object.defineProperty(navigator, 'storage', originalStorage);
+  else Reflect.deleteProperty(navigator, 'storage');
+});
+
+function workerFixture() {
+  const active = Object.assign(new EventTarget(), {
+    state: 'activated', scriptURL: new URL('sw.js', document.baseURI).href,
+  });
+  const waiting = Object.assign(new EventTarget(), {
+    state: 'installed', postMessage: vi.fn(),
+  });
+  const registration = Object.assign(new EventTarget(), {
+    active, waiting, installing: undefined, update: vi.fn().mockResolvedValue(undefined),
+  });
+  const serviceWorker = Object.assign(new EventTarget(), {
+    getRegistration: vi.fn().mockResolvedValue(registration),
+    register: vi.fn().mockResolvedValue(registration),
+  });
+  Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: serviceWorker });
+  Object.defineProperty(window, 'isSecureContext', { configurable: true, value: true });
+  return { serviceWorker, registration, waiting };
+}
+
+describe('offline status and safe app updates', () => {
+  it('does not install or register workers in development builds', () => {
+    const fixture = workerFixture();
+    render(<OfflineSupport busy={false} hasUnsavedWork={false} enabled={false} />);
+    expect(screen.getByText(/not the development server/)).toBeInTheDocument();
+    expect(fixture.serviceWorker.register).not.toHaveBeenCalled();
+    expect(fixture.serviceWorker.getRegistration).not.toHaveBeenCalled();
+  });
+
+  it('offers a waiting update but blocks it for plan/scenario drafts and leaves it inactive when cancelled', async () => {
+    const user = userEvent.setup();
+    const fixture = workerFixture();
+    const { rerender } = render(<OfflineSupport busy={false} hasUnsavedWork enabled />);
+    const review = await screen.findByRole('button', { name: 'Review app update' });
+    expect(review).toBeDisabled();
+    expect(fixture.waiting.postMessage).not.toHaveBeenCalled();
+    rerender(<OfflineSupport busy={false} hasUnsavedWork={false} enabled />);
+    await user.click(review);
+    expect(screen.getByRole('heading', { name: 'Reload for the app update?' })).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Not now' }));
+    expect(fixture.waiting.postMessage).not.toHaveBeenCalled();
+    expect(review).toHaveFocus();
+  });
+
+  it('reports failed update checks without changing the ready offline state', async () => {
+    const user = userEvent.setup();
+    const fixture = workerFixture();
+    fixture.registration.update.mockRejectedValue(new Error('Synthetic network failure'));
+    render(<OfflineSupport busy={false} hasUnsavedWork={false} enabled />);
+    await user.click(await screen.findByRole('button', { name: 'Check for app update' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not check for updates');
+    expect(screen.getByText(/Offline reopening ready/)).toBeInTheDocument();
+  });
+
+  it('explains unsupported origins and storage-permission refusal explicitly', async () => {
+    const user = userEvent.setup();
+    workerFixture();
+    Object.defineProperty(window, 'isSecureContext', { configurable: true, value: false });
+    const { unmount } = render(<OfflineSupport busy={false} hasUnsavedWork={false} enabled />);
+    expect(await screen.findByText(/requires HTTPS or localhost/)).toBeInTheDocument();
+    unmount();
+    workerFixture();
+    Object.defineProperty(navigator, 'storage', { configurable: true, value: { persist: vi.fn().mockResolvedValue(false) } });
+    render(<OfflineSupport busy={false} hasUnsavedWork={false} enabled />);
+    await user.click(await screen.findByRole('button', { name: 'Request persistent storage' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('not granted');
+  });
+});
+
+describe('explicit local reset', () => {
+  it('preserves the baseline on cancel and resets atomically only after typed confirmation', async () => {
+    const user = userEvent.setup();
+    const repository = createPlanRepository(crypto.randomUUID());
+    await repository.save(syntheticPlan());
+    render(<App repository={repository} today="2028-02-01" />);
+    await openSettings(user, false);
+    await user.click(screen.getByRole('button', { name: 'Reset local plan' }));
+    expect(screen.getByRole('button', { name: 'Confirm reset local plan' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Keep local plan' }));
+    expect(await repository.load()).toEqual(syntheticPlan());
+    await user.click(screen.getByRole('button', { name: 'Reset local plan' }));
+    await user.type(screen.getByLabelText('Type RESET to confirm'), 'RESET');
+    await user.click(screen.getByRole('button', { name: 'Confirm reset local plan' }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Local plan reset to empty'));
+    const empty = await repository.load();
+    expect(empty?.accounts).toEqual([]);
+    expect(empty?.incomeSchedules).toEqual([]);
+    expect(empty?.paycheckActuals).toEqual([]);
+    expect(empty?.settings).toEqual({ projectionMonths: 12 });
+    expect(empty?.planId).not.toBe(syntheticPlan().planId);
+  });
+
+  it('keeps stored inputs when confirmed reset persistence fails', async () => {
+    const user = userEvent.setup();
+    const repository = createPlanRepository(crypto.randomUUID());
+    await repository.save(syntheticPlan());
+    vi.spyOn(repository, 'replace').mockRejectedValue(new Error('Synthetic storage failure'));
+    render(<App repository={repository} today="2028-02-01" />);
+    await openSettings(user, false);
+    await user.click(screen.getByRole('button', { name: 'Reset local plan' }));
+    await user.type(screen.getByLabelText('Type RESET to confirm'), 'RESET');
+    await user.click(screen.getByRole('button', { name: 'Confirm reset local plan' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not reset local data');
+    expect(await repository.load()).toEqual(syntheticPlan());
+  });
+});
