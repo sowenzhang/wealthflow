@@ -37,6 +37,20 @@ strong { font-weight: 600; }
 .site-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); padding: 12px var(--page-gutter); background: #fff; }
 .wordmark { font-size: 23px; letter-spacing: -1px; font-weight: 700; white-space: nowrap; }
 .wordmark span { color: var(--green); }
+.brand { display: flex; align-items: center; gap: 6px; }
+.help-button { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; padding: 10px; background: transparent; color: var(--green); border-color: transparent; }
+.help-button:hover:not(:disabled) { background: #edf1e9; }
+.help-button:active:not(:disabled) { background: #dae4d5; }
+.help-page { max-width: 780px; margin: 0 auto; }
+.help-page > .text-button { margin-left: -12px; }
+.help-intro { margin: 24px 0 32px; }
+.help-page section { margin-bottom: 32px; }
+.help-page ul, .help-page ol { padding-left: 24px; margin: 16px 0; }
+.help-page li { padding-left: 4px; margin-bottom: 12px; color: var(--muted); font-size: 14px; line-height: 1.7; }
+.help-page li strong { color: #253b30; }
+.help-steps li { margin-bottom: 18px; }
+.help-note { padding: 24px; background: #edf2e9; border-left: 3px solid var(--green); }
+.help-note p:last-child { margin-bottom: 0; }
 main { padding: var(--space-md) var(--page-gutter) var(--space-xl); min-height: 70vh; }
 .skip-link { position: fixed; top: -80px; left: 12px; background: white; padding: 12px; z-index: 10; color: var(--green); }
 .skip-link:focus { top: 12px; }
@@ -97,6 +111,25 @@ footer { padding: 22px var(--page-gutter); color: var(--muted); font-size: 12px;
 .workspace > * { width: 100%; min-width: 0; }
 .plan-inputs { min-width: 0; }
 .next-action { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; font-size: 14px; }
+.setup-prompt { display: flex; flex-direction: column; gap: 6px; }
+.setup-prompt span { color: var(--muted); font-size: 13px; }
+.setup-paycheck { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; flex-basis: 100%; grid-column: 1 / -1; }
+.setup-empty { padding: var(--space-lg); background: #fff; border-radius: 6px; }
+.section-body .setup-empty { padding: 8px 0; }
+.setup-empty h2 { margin-top: 12px; font-size: 22px; }
+.setup-empty p { max-width: 520px; }
+.setup-empty .field-help { margin-bottom: 0; }
+.setup-step-label { font-size: 12px; font-weight: 600; color: var(--green); }
+.workspace-tabs button[data-guided] { outline: 3px solid #916c20; outline-offset: 3px; }
+.setup-guide { position: fixed; z-index: 8; width: min(360px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; padding: 20px; background: #fff; border: 1px solid #a5b4a6; border-radius: 6px; box-shadow: 0 8px 28px #253b3026; }
+.guide-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.guide-heading > span { color: var(--muted); font-size: 12px; }
+.guide-heading .text-button { padding: 8px; }
+.setup-guide h2 { margin-bottom: 8px; }
+.setup-guide p { margin-bottom: 12px; }
+.setup-guide .actions { justify-content: flex-end; }
+.guide-arrow { position: absolute; top: 0; width: 16px; border-top: 3px solid #916c20; transform: translateX(-50%); }
+.setup-guide.is-above .guide-arrow { top: auto; bottom: 0; }
 .workspace-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
 .workspace-tabs button { display: flex; align-items: center; gap: 8px; border: 0; background: transparent; color: var(--muted); padding: 12px 20px; }
 .workspace-tabs button:hover { background: #e8eee3; color: var(--green); }
@@ -234,7 +267,7 @@ td { font-variant-numeric: tabular-nums; white-space: nowrap; }
 @media (max-width: 760px) {
   html { scroll-padding-bottom: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom, 0px) + 16px); }
   body { padding-bottom: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom, 0px)); }
-  .site-header { padding: 12px 20px; align-items: center; gap: 10px; }
+  .site-header { padding: 12px 20px; align-items: center; gap: 10px; flex-wrap: wrap; }
   main { padding: 24px 20px 36px; }
   .page-heading { flex-wrap: wrap; gap: 12px; margin-bottom: 24px; }
   .next-action { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; width: 100%; }

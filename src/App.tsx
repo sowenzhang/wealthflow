@@ -11,6 +11,8 @@ import { ForecastContext, ForecastSummary, type ForecastResult } from './feature
 import { Settings } from './features/Settings';
 import { Scenarios } from './features/Scenarios';
 import { OfflineSupport } from './features/OfflineSupport';
+import { SetupGuide } from './features/SetupGuide';
+import { Help } from './features/Help';
 import { formatDate, horizonLabel, projectionHorizons, saveError } from './features/shared';
 import { MAX_BACKUP_BYTES, parseBackup, restoreBackup, serializeBackup } from './storage/backup';
 import { StorageError, type PlanRepository } from './storage/repository';
@@ -37,6 +39,10 @@ export function App({ repository, today = localDate() }: { repository: PlanRepos
   const [settingsRevision, setSettingsRevision] = useState(0);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('projection');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const helpButton = useRef<HTMLButtonElement>(null);
+  const workspaceScroll = useRef(0);
+  const restoreHelpFocus = useRef(false);
   const [assetRequest, setAssetRequest] = useState(0);
   const [scenarioRequest, setScenarioRequest] = useState(0);
   const [projectionError, setProjectionError] = useState('');
@@ -95,6 +101,13 @@ export function App({ repository, today = localDate() }: { repository: PlanRepos
 
   useEffect(() => { if (pending) previewHeading.current?.focus(); }, [pending]);
   useEffect(() => {
+    if (!helpOpen && restoreHelpFocus.current) {
+      window.scrollTo({ top: workspaceScroll.current, left: 0, behavior: 'auto' });
+      helpButton.current?.focus({ preventScroll: true });
+      restoreHelpFocus.current = false;
+    }
+  }, [helpOpen]);
+  useEffect(() => {
     if (restoreFileFocus.current && !pending && !busy) {
       (importButton.current ?? fileInput.current)?.focus();
       restoreFileFocus.current = false;
@@ -121,6 +134,11 @@ export function App({ repository, today = localDate() }: { repository: PlanRepos
   function selectTab(tab: WorkspaceTab) {
     setActiveTab(tab);
     if (window.innerWidth <= 760) window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+  }
+
+  function returnFromHelp() {
+    restoreHelpFocus.current = true;
+    setHelpOpen(false);
   }
 
   function open(group: Section) {
@@ -273,6 +291,24 @@ export function App({ repository, today = localDate() }: { repository: PlanRepos
     catch { return { error: 'Cannot determine the next paycheck. Check income schedule dates.' }; }
   }, [plan, today]);
   const hasSpendable = plan?.accounts.some((account) => account.kind === 'spendable');
+  const hasAccounts = Boolean(plan?.accounts.length);
+  const hasDestination = plan?.accounts.some((account) => account.kind !== 'spendable');
+  const setupStep = !hasSpendable ? 1 : !plan?.incomeSchedules.length ? 2 :
+    !hasDestination || (!plan.transferSchedules.length && !plan.purchaseSchedules.length) ? 3 : undefined;
+  const setupAction = !hasSpendable
+    ? { tab: 'accounts' as const, label: 'Set up accounts', text: 'Add the spendable account that receives your pay.' }
+    : !plan?.incomeSchedules.length
+      ? { tab: 'income' as const, label: 'Set up income', text: 'Add your usual take-home pay and paydays.' }
+      : !hasDestination
+        ? { tab: 'accounts' as const, label: 'Add a savings destination', text: 'Choose where your savings will accumulate.' }
+        : { tab: 'transfers' as const, label: 'Set up a transfer', text: 'Plan how much to move into savings and how often.' };
+  const setupEmptyState = <section className="setup-empty" aria-labelledby="setup-empty-title">
+    <span className="setup-step-label">Step 1 of 3</span>
+    <h2 id="setup-empty-title">Start with the account that receives your pay</h2>
+    <p>Add a checking or spendable account first. Then add your income and a savings destination to build a useful projection.</p>
+    <button type="button" onClick={() => { open('accounts'); tabs.current.accounts?.focus(); }}>Go to Accounts</button>
+    <p className="field-help">Manual entry only. No bank connection or sign-up.</p>
+  </section>;
   const groups = [
     { key: 'projection', name: 'Projection', count: 0 },
     { key: 'accounts', name: 'Accounts', count: plan?.accounts.length ?? 0 },
@@ -281,10 +317,16 @@ export function App({ repository, today = localDate() }: { repository: PlanRepos
     { key: 'purchases', name: 'Purchases', count: plan?.purchaseSchedules.length ?? 0 },
   ] as const;
   const nextAction = plan && <div className="next-action">
-    {!hasSpendable ? <><span>Add the spendable account that receives your pay.</span>
-      <button type="button" onClick={() => open('accounts')}>Set up accounts</button></> :
-      plan.incomeSchedules.length === 0 ? <><span>Add your usual take-home pay and paydays.</span>
-        <button type="button" onClick={() => open('income')}>Set up income</button></> :
+    {setupStep ? <><div className="setup-prompt"><strong>Step {setupStep} of 3: {setupStep === 1 ? 'Set up accounts' : setupStep === 2 ? 'Add income' : 'Plan your savings'}</strong>
+      <span>{setupAction.text}</span></div>
+      <button type="button" onClick={() => { open(setupAction.tab); tabs.current[setupAction.tab]?.focus(); }}>{setupAction.label}</button>
+      {setupStep === 3 && upcoming?.occurrence && <div className="setup-paycheck">
+        <span>Next paycheck: {formatDate(upcoming.occurrence.effectiveDate)} · {formatCash(upcoming.occurrence.amountCents)}</span>
+        <button type="button" className="secondary" disabled={busy || drafts.income}
+          onClick={() => { setSelectedPaycheck(upcoming.occurrence); open('income'); }}>Record paycheck</button>
+        {drafts.income && <span className="field-help">Finish or cancel the open income editor first.</span>}
+      </div>}
+      {setupStep === 3 && upcoming?.error && <span className="error" role="alert">{upcoming.error}</span>}</> :
         upcoming?.occurrence ? <><span>Next paycheck: {formatDate(upcoming.occurrence.effectiveDate)} · {formatCash(upcoming.occurrence.amountCents)}</span>
           {drafts.income && <span className="field-help">Finish or cancel the open income editor first.</span>}
           <button type="button" disabled={busy || drafts.income} onClick={() => { setSelectedPaycheck(upcoming.occurrence); open('income'); }}>Record paycheck</button></> :
@@ -293,12 +335,31 @@ export function App({ repository, today = localDate() }: { repository: PlanRepos
 
   return <>
     <a className="skip-link" href="#main">Skip to content</a>
-    <header className="site-header"><span className="wordmark">wealthflow<span aria-hidden="true">.</span></span>
+    <header className="site-header"><div className="brand">
+      <span className="wordmark">wealthflow<span aria-hidden="true">.</span></span>
+      <button type="button" className="help-button" ref={helpButton} aria-label="Help about Wealthflow"
+        title="Help about Wealthflow" disabled={busy || loading} onClick={() => {
+          if (helpOpen) { returnFromHelp(); return; }
+          workspaceScroll.current = window.scrollY;
+          setHelpOpen(true);
+        }}>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+          <circle cx="12" cy="12" r="10" />
+          <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3m.08 4h.01" />
+        </svg>
+      </button>
+      </div>
+      <div className="actions" hidden={helpOpen}>
+      {plan && !loading && <SetupGuide key={plan.planId} firstRun={!hasAccounts} selectTab={selectTab} active={!helpOpen} />}
       <button type="button" className="text-button" disabled={busy || loading} onClick={() => {
         setSettingsOpen(true); settings.current?.scrollIntoView?.({ block: 'start' });
       }}>Backup & settings</button>
+      </div>
     </header>
     <main id="main" tabIndex={-1} aria-busy={loading || busy}>
+      {helpOpen && <Help onReturn={returnFromHelp} />}
+      <div hidden={helpOpen}>
       {loading ? <p role="status">Opening your local plan...</p> : <>
       <div className="page-heading"><div><h1>Your plan</h1><p>Income, savings, and recurring buys in one place.</p></div>{nextAction}</div>
       <div className="feedback">
@@ -332,11 +393,13 @@ export function App({ repository, today = localDate() }: { repository: PlanRepos
                 </>}
               </button>)}
             </div>
-            {activeTab !== 'projection' && <ForecastContext result={forecast} hasDrafts={Object.values(drafts).some(Boolean)} />}
+            {hasAccounts && activeTab !== 'projection' && <ForecastContext result={forecast} hasDrafts={Object.values(drafts).some(Boolean)} />}
             <div className="plan-inputs" hidden={activeTab === 'projection'}>
             {groups.filter((group) => group.key !== 'projection').map((group) => <div className="section-body" key={group.key}
               role="tabpanel" id={`panel-${group.key}`} aria-labelledby={`tab-${group.key}`}
               hidden={activeTab !== group.key} tabIndex={0}>
+                {!hasAccounts && group.key !== 'accounts' && activeTab === group.key && setupEmptyState}
+                <div hidden={!hasAccounts && group.key !== 'accounts'}>
                 {group.key === 'accounts' && <Accounts embedded plan={plan} busy={busy} save={savePlan} onDraftChange={draftHandlers.accounts} />}
                 {group.key === 'income' && <Income embedded plan={plan} busy={busy} save={savePlan}
                   initialOccurrence={selectedPaycheck} goToAccounts={() => open('accounts')} onDraftChange={draftHandlers.income}
@@ -348,12 +411,13 @@ export function App({ repository, today = localDate() }: { repository: PlanRepos
                     openAssets={() => setAssetRequest((request) => request + 1)} onDraftChange={draftHandlers.purchases} />
                   <Assets plan={plan} busy={busy} save={savePlan} requestAdd={assetRequest} onDraftChange={draftHandlers.assets} />
                 </>}
+                </div>
             </div>)}
           </div>
-          <div id="panel-projection" className={forecast.ok ? 'saved-projection' : 'projection-error-state'}
+          <div id="panel-projection" hidden={!hasAccounts && activeTab !== 'projection'} className={forecast.ok ? 'saved-projection' : 'projection-error-state'}
             role={activeTab === 'projection' ? 'tabpanel' : undefined}
             aria-labelledby={activeTab === 'projection' ? 'tab-projection' : undefined} tabIndex={activeTab === 'projection' ? 0 : undefined}>
-            <ForecastSummary plan={plan} result={forecast} hasDrafts={Object.values(drafts).some(Boolean)}
+            {!hasAccounts ? activeTab === 'projection' && setupEmptyState : <ForecastSummary plan={plan} result={forecast} hasDrafts={Object.values(drafts).some(Boolean)}
               onExploreScenario={() => setScenarioRequest((request) => request + 1)}
               projectionControls={<div className="horizon-control">
                 <label htmlFor="projection-horizon">Projection horizon</label>
@@ -364,10 +428,12 @@ export function App({ repository, today = localDate() }: { repository: PlanRepos
                 </select>
                 {projectionError && <p id="projection-error" className="error" role="alert">{projectionError}</p>}
                 {drafts.settings && <p id="projection-horizon-help" className="field-help">Save or discard settings changes to change the horizon.</p>}
-              </div>} />
+              </div>} />}
           </div>
-          <Scenarios baseline={plan} busy={busy} hasBaselineDrafts={Object.values(drafts).some(Boolean)} save={applyScenarioPlan}
-            onPendingChange={setScenarioPending} openRequest={scenarioRequest} />
+          <div hidden={!hasAccounts}>
+            <Scenarios baseline={plan} busy={busy} hasBaselineDrafts={Object.values(drafts).some(Boolean)} save={applyScenarioPlan}
+              onPendingChange={setScenarioPending} openRequest={scenarioRequest} />
+          </div>
         </div>
       </>}
       <details id="settings" className="settings-disclosure" ref={settings} open={settingsOpen}
@@ -426,6 +492,7 @@ export function App({ repository, today = localDate() }: { repository: PlanRepos
         </div>
       </details>
       </>}
+      </div>
     </main>
     {!loading && <footer>Stored on this device · Personal planning, not financial advice</footer>}
   </>;

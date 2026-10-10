@@ -134,3 +134,35 @@ exercise native offline reopening, file round trips, keyboard/safe-area behavior
 and navigation on target devices. Automated browser widths and mocked native
 APIs are not physical-device certification. Signing and store submission require
 separate owner-controlled credentials and review.
+
+## T. First-run guidance
+
+**Given** no saved accounts, **then** Accounts offers account entry, while
+Projection, Income, Transfers and Purchases show the account prerequisite and
+a working Accounts action instead of unusable zero-result forecasts, scenarios
+or dependent editors. All task tabs remain available.
+
+**Given** a new empty plan, **then** show an optional four-tip guide once,
+anchored to the workflow tabs and kept inside desktop/phone viewports on scroll
+and resize. Back/Next changes the explained task without saving data or clearing
+drafts. Skip/Finish/Escape closes it and restores focus to `Setup guide`; that
+control can replay the guide. Reopening respects the local seen preference.
+Storage-preference failures are visible but do not block account entry.
+
+**Given** account/income drafts, **then** setup progress changes only after
+successful saves. The prompt advances from accounts to income to a savings
+destination/transfer. Configured plans retain their normal Projection startup,
+results, warnings and financial assumptions without an automatic guide.
+
+## U. Product help
+
+**Given** the workspace, **when** the question-mark icon beside the logo is
+activated by pointer or keyboard, **then** open a help page explaining what
+Wealthflow is, what it is not, how to use it, forecast assumptions and local
+backup responsibility. Focus the page heading; hide workspace controls and any
+open setup tour. At 360px and desktop widths, the icon has a labelled 44px target
+and the help page has no horizontal overflow.
+
+**When** returning to the plan, **then** restore focus to the help icon, retain
+the selected task and editor drafts, restore the prior scroll position, and
+resume any open tour at its current tip. Help performs no plan writes.

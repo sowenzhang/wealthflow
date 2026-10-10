@@ -71,6 +71,17 @@ While a section's editor is open, competing edit/pause/delete actions in that se
 
 Settings drafts have an explicit `Discard settings changes` action: restore every field from the current saved plan, clear errors/draft guards, and keep unapplied scenario work without writing storage. The next-paycheck shortcut remains repeatable after cancelling its inline editor.
 
+## Product help
+
+A labelled question-mark icon beside the wordmark opens an in-app help page.
+Explain the three product questions, explicit exclusions, setup through Accounts,
+Income, Transfers, optional Purchases and Projection, confidence settings,
+scenario application, forecast assumptions, and local backup responsibility.
+Keep the current task, drafts, settings and scenario state mounted while reading.
+Suspend any open setup tour, then resume its current tip on return. Focus the help
+heading on entry and restore the help trigger and prior scroll position on return.
+Help is informational; it never saves or changes financial inputs.
+
 ## Fast paycheck entry
 
 From the Plan workspace: tap `Record paycheck` → open Income inline → preselect next expected occurrence → prefill planned amount → edit actual net deposit and optional date → save. Update realized-to-date amounts and forecast immediately. Allow correction and reverting to plan. Do not ask user to categorize payroll transactions.
@@ -92,6 +103,21 @@ Edit a cloned baseline plan; show a two-column comparison for (a) allocated amou
 **Projection interpretation:** one chart defaults to total destinations and lets the user select an account rather than show dozens of competing lines. Solid lines are total value; dashed lines exclude holding-value changes and include starting wealth plus net flows. Scenario comparison adds distinctly labelled scenario lines. Opening-before-events and monthly closing/end samples are explained in text. Keyboard-reachable tables provide exact cash, holdings, principal/net flows and value changes by account, including HYSA, brokerage and 529. A monthly graph cannot hide an intramonth cash warning.
 
 ## Empty and error states
+
+- Before any accounts exist, hide saved forecast totals, charts, scenarios and
+  compact forecast context. Projection, Income, Transfers and Purchases instead
+  explain the account prerequisite and link to Accounts; keep all tabs available.
+- The top-right next action uses saved milestones: `Step 1 of 3: Set up accounts`,
+  `Step 2 of 3: Add income`, then `Step 3 of 3: Plan your savings`. The last step
+  first asks for a destination if missing, otherwise a transfer. Drafts and
+  reading tour tips never count as completed setup.
+- Empty-plan first run automatically opens a four-tip, nonmodal guide anchored
+  to Accounts, Income, Transfers and Projection. Users can interact with real
+  controls, go Back/Next, Skip or press Escape. `Setup guide` replays it.
+  A device-local, nonfinancial seen preference prevents automatic repeats;
+  preference failures are visible and do not prevent plan entry. Configured
+  plans do not automatically open the guide. Existing forecasts/assumptions
+  remain available as soon as there are saved accounts.
 
 - No schedules: invite user to add a paycheck, never show fabricated projections.
 - No savings target: show actual projected contribution rate and invite target entry, not a verdict.
