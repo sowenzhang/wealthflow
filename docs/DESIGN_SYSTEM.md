@@ -10,14 +10,15 @@ hover and pressed feedback, no entrance reveals or decorative animations.
 Balanced density; chart-led projection and progressively disclosed exact detail.
 
 ## Color
-Canvas `#f7f8f5`; surface `#ffffff`; ink `#253b30`; muted `#59675e`;
-line `#d0d8ce`; primary green `#214c3b`; scenario comparison `#875922`;
-errors `#862e26`; focus outline `#916c20`.
+The v2 palette (D-044/D-045) replaces the earlier green scheme in both workspaces:
+canvas `#faf9f6`; surface `#ffffff`; ink `#191d29`; muted `#51596c`;
+line `#d7d9e1`; primary cobalt `#2549bd`, also used for the focus outline; rust `#a23d25` for
+scenario comparison and warnings. Disabled controls use solid grey tokens, not opacity.
 Warnings use text and labels as well as color. Chart patterns and named legends
 distinguish total, contribution basis and scenario—not color alone.
 
 ## Typography
-Retain the local Segoe UI / Trebuchet MS / sans-serif stack; no font downloads.
+Use the local system-ui / Segoe UI / sans-serif stack for body text and local Georgia serif for page headings; no font downloads.
 Readable body copy, restrained 28px page heading, 18px section heading, tabular
 financial numbers. Use exact currency to cents and established unit formatting.
 Never use a big number without its period, category and assumption context.

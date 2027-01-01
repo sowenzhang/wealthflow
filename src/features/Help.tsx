@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 
-export function Help({ onReturn }: { onReturn: () => void }) {
+export function Help({ onReturn, returnLabel = 'Back to your workspace' }: { onReturn: () => void; returnLabel?: string }) {
   const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -9,30 +9,27 @@ export function Help({ onReturn }: { onReturn: () => void }) {
   }, []);
 
   return <article className="help-page" aria-labelledby="help-title">
-    <button type="button" className="text-button" onClick={onReturn}>Back to your plan</button>
+    <button type="button" className="text-button" onClick={onReturn}>{returnLabel}</button>
     <div className="help-intro">
       <h1 id="help-title" ref={heading} tabIndex={-1}>A guide to Wealthflow</h1>
-      <p>Understand your savings plan, without tracking every expense.</p>
+      <p>Keep manual household records separate from your savings projections.</p>
     </div>
     <section aria-labelledby="help-about">
       <h2 id="help-about">What Wealthflow is</h2>
-      <p>Wealthflow is a personal savings and investment forecast tool. You enter your take-home pay,
-        starting balances, savings transfers, and recurring investment purchases. It uses those schedules
-        to help answer three questions:</p>
+      <p>Wealthflow has independent Bookkeeping and Planning workspaces. Record income, expenses,
+        refunds and transfers by hand in Bookkeeping; use categories and optional tags to explain context.
+        Planning keeps its own schedules, scenarios and contribution-only forecast.</p>
       <ul>
-        <li><strong>Am I saving enough?</strong> Compare your contribution rate with a target you choose,
-          and check projected cash balances and your optional cash buffer.</li>
-        <li><strong>How much will I accumulate?</strong> See projected cash and holdings across your
-          savings, brokerage, 529, and other savings destinations.</li>
-        <li><strong>How much will I own?</strong> Estimate units or shares from recurring purchases
-          using prices you enter.</li>
+        <li><strong>Bookkeeping:</strong> see monthly income, expenses after refunds and recorded net. Transfers do not change these totals.</li>
+        <li><strong>Planning:</strong> compare your scheduled contributions with a target you choose and see projected balances.</li>
+        <li><strong>Flow:</strong> a later workspace will reconcile recorded and planned activity when its numbers are ready.</li>
       </ul>
     </section>
     <section aria-labelledby="help-boundaries">
       <h2 id="help-boundaries">What it is not</h2>
       <ul>
-        <li><strong>Not a budget or expense tracker.</strong> No transaction categories, receipts,
-          bill tracking, or bank-statement imports.</li>
+        <li><strong>Not an account connection.</strong> Entries are manual; there are no bank links,
+          statement imports, synchronization or automatic categorization.</li>
         <li><strong>Not a bank or brokerage connection.</strong> It does not sync accounts,
           move money, or place trades. Schedules describe your plan; you arrange real transfers and
           purchases separately.</li>
@@ -45,9 +42,11 @@ export function Help({ onReturn }: { onReturn: () => void }) {
     <section aria-labelledby="help-use">
       <h2 id="help-use">How to use it</h2>
       <ol className="help-steps">
-        <li><strong>Set up Accounts.</strong> Add the checking or spendable account that receives
-          your pay, then your savings destinations. Enter beginning-of-day balances that match your
-          projection start date. Set that date in Backup &amp; settings.</li>
+        <li><strong>Record activity in Bookkeeping.</strong> Choose an amount, type and category.
+          The local date defaults to today; change it for backdated entries. Tags are optional and are never applied automatically.
+          Edit or delete entries later, and undo a recent deletion.</li>
+        <li><strong>Use Planning separately.</strong> Add the accounts and schedules needed for
+          your projection. Bookkeeping does not require an account or a valid forecast.</li>
         <li><strong>Add Income.</strong> Enter your usual take-home pay and paydays. Use
           Record paycheck when a deposit arrives to replace that occurrence with its actual amount
           and date, without changing future usual pay.</li>
@@ -65,31 +64,31 @@ export function Help({ onReturn }: { onReturn: () => void }) {
           Explore a scenario to try changes without altering your saved plan until you explicitly
           apply them.</li>
       </ol>
-      <p className="field-help">Setup guide gives a quick tour of the workspace. Switching tasks or
-        opening this help page keeps unfinished editors in this session. Projections use saved inputs
-        only; reload discards unsaved drafts and unapplied scenarios.</p>
+      <p className="field-help">Switching workspaces keeps unfinished editors in this session.
+        Projections use saved Planning inputs only; reload discards unsaved drafts and unapplied scenarios.</p>
     </section>
     <section className="help-note" aria-labelledby="help-assumptions">
       <h2 id="help-assumptions">Read forecasts as estimates, not promises</h2>
       <p>The default is contribution-only: manual asset prices stay fixed, with no assumed market
         growth. Hypothetical returns are optional and entered by you; they change both future purchase
         prices and ending values.</p>
-      <p>Without an essential-expense reserve, remaining income is <strong>unallocated before living
+      <p>Recorded net is spending-based and does not predict a bank balance. Without an essential-expense
+        reserve, remaining Planning income is <strong>unallocated before living
         expenses</strong>, not safe to spend. With a reserve, it is an estimate after that allowance,
         not a guarantee. Check negative-cash, buffer, and unfunded-purchase warnings even when your
         contribution target is met. Starting balances are manual snapshots, not live bank balances.</p>
     </section>
     <section aria-labelledby="help-privacy">
-      <h2 id="help-privacy">Your plan stays local. Keep a backup.</h2>
+      <h2 id="help-privacy">Your data stays local. Keep a backup.</h2>
       <p>No login, analytics, bank links, financial uploads, or required market feeds. The installed
         native app works offline from first launch; the production web app can reopen offline after
         its app files have been installed.</p>
-      <p>Use Backup &amp; settings to export a JSON backup regularly and to move a plan between
-        installations. Restoring a backup replaces the current plan after confirmation; it does not
-        merge. Browser profiles and native installations do not sync. Clearing browser or app data,
-        uninstalling, or losing a device can remove your plan. Local storage and backup files are
+      <p>Use Backup &amp; settings to export a versioned JSON backup regularly and to move records
+        between installations. Restoring replaces only the sections listed in the backup after
+        confirmation; it does not merge. Browser profiles and native installations do not sync.
+        Clearing browser or app data, uninstalling, or losing a device can remove your records. Local storage and backup files are
         not encrypted by Wealthflow; keep backups private.</p>
     </section>
-    <button type="button" className="secondary" onClick={onReturn}>Back to your plan</button>
+    <button type="button" className="secondary" onClick={onReturn}>{returnLabel}</button>
   </article>;
 }

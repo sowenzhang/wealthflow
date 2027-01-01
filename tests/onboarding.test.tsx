@@ -115,7 +115,7 @@ describe('first-run guidance', () => {
 
   it('reports preference persistence failures without blocking setup', async () => {
     const user = userEvent.setup();
-    const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('Synthetic storage denied'); });
+    const write = vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('Synthetic storage denied'); });
     try {
       render(<App repository={repositoryFor()} today="2028-02-01" />);
       expect(await screen.findByRole('alert')).toHaveTextContent('Cannot save the guide preference');

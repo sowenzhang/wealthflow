@@ -1,0 +1,51 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Wealthflow · Design preview</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#faf9f6;color:#191d29;font:16px system-ui;font-variant-numeric:tabular-nums}main{max-width:1190px;margin:auto;padding:0 4% 60px}header,nav,.row,.entry,.totals{display:flex;align-items:center;gap:18px;flex-wrap:wrap}header{padding:18px 0;border-bottom:1px solid #191d29}strong{font: bold 28px Georgia;letter-spacing:-1px;margin-right:30px}small,label,.muted{color:#51596c;font-size:14px}header small{margin-left:auto}button,input,select{color:inherit;font:inherit;border:1px solid #9399aa;border-radius:4px;background:white;padding:9px;min-height:44px;min-width:0}button{cursor:pointer}nav button{border:0;background:none;padding:10px 2px;border-radius:0;border-bottom:3px solid transparent}nav .on{color:#2549bd;border-color:currentColor}button:hover{color:#2549bd}button:focus-visible{outline:3px solid #2549bd;outline-offset:3px}h1,h2{font:normal 42px Georgia;letter-spacing:-1px;margin:32px 0 18px}h2{font-size:26px;margin:0 0 16px}.totals{border-block:1px solid #d7d9e1;padding:18px 0;justify-content:space-between;gap:12px}.totals b{display:block;font-size:clamp(20px,3vw,32px);font-weight:550;margin-top:4px;letter-spacing:-1px}.blue{color:#2549bd}.neg{color:#a23d25}.grid{display:grid;grid-template-columns:2.3fr 1fr;gap:5%;margin-top:32px}aside{border-left:1px solid #d7d9e1;padding-left:9%}.entry{gap:8px;align-items:end}.entry label{flex:1;min-width:116px}input,select{width:100%;margin-top:5px;color:#191d29}.add,.add:hover{background:#2549bd;color:white;border:0;padding-inline:18px}.row{padding:13px 0;border-bottom:1px solid #d7d9e1;gap:8px}.row b{margin-left:auto;font-weight:550}.row span{min-width:28%}.row small{min-width:54px}.bar{margin:16px 0;font-size:14px}.bar b{float:right}.bar i{display:block;height:7px;margin-top:7px;background:#2549bd}.message{height:30px;color:#2549bd;font-size:14px;padding-top:6px}svg{display:block;width:100%;max-height:380px}p{line-height:1.5;max-width:65ch}footer{margin-top:40px;border-top:1px solid #d7d9e1;padding-top:12px}summary{cursor:pointer}
+@media(max-width:800px){#diagram{display:none}.grid{display:block}aside{border:0;padding:28px 0}header{gap:6px}header small{margin:0}nav{gap:12px;font-size:15px}h1{font-size:32px}.totals{display:grid;grid-template-columns:1fr 1fr}.row{font-size:14px}.row span{min-width:0}.row .muted{width:100%;order:4}.entry label{flex-basis:42%}.add{width:100%}}
+</style><main><header><strong>Wealthflow<span class=blue>.</span></strong><nav><button class=on>Bookkeeping</button><button>Planning</button><button>Flow</button></nav><small>Design preview · Sample data</small></header>
+<h1 id=title>January 2027</h1><div class=totals id=totals></div>
+<section id=book><div class=grid><article><h2>New entry</h2><form class=entry id=entry><label>Amount ($)<input id=amount type=number step=.01 required min=.01 max=1000000 placeholder="0.00"></label><label>Category<select id=cat></select></label><label>Note<input maxlength=36 id=note placeholder=Optional></label><label>Trip<select id=trip><option value="">None</option><option>Coast</option></select></label><button class=add>Add</button></form>
+<div role=status class=message id=msg></div><h2 id=listtitle>January entries</h2><div id=rows></div></article><aside><h2>Spending</h2><div id=bars></div><hr style="border:0;border-top:1px solid #d7d9e1;margin:28px 0"><h2>Coast trip</h2><p id=coast></p><button id=filter>Show trip entries</button></aside></div></section>
+<section hidden id=plan><h2 style="margin-top:32px">Projected contributions</h2><p>Independent planning example. Start with $2,000 and transfer $500 monthly. No returns assumed.</p><label>Horizon<select id=months style="max-width:220px;margin-left:15px"><option value=6>6 months</option><option value=12>12 months</option><option value=24>24 months</option></select></label><div id=chart></div></section>
+<section hidden id=flow><h2 style="margin-top:32px">Where the money went</h2><p class=muted>Recorded January activity. Band widths follow amounts. A positive remainder is unallocated.</p><div id=diagram></div><div id=summary></div></section>
+<footer><small>Temporary demo only. Entries use Jan 15. Reload to reset. No storage or network requests.</small></footer></main>
+<script>
+const $=id=>document.getElementById(id),money=c=>(c<0?'−':'')+'$'+(Math.abs(c)/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})
+let data=[[6000,'Dining','Dinner','Coast',15],[2000,'Transport','Parking','Coast',15],[18000,'Lodging','Hotel','Coast',14],[4000,'Dining','Lunch','',12],[40000,'Groceries','Market','',9],[180000,'Housing','Mortgage','',5],[320000,'Income','Paycheck','',2]],filtered=false
+for(let c of ['Dining','Groceries','Transport','Lodging','Housing','Shopping','Income'])$('cat').add(new Option(c,c))
+function display(){
+let inc=0,spent=0,trip=0,cats={}
+$('rows').replaceChildren()
+for(let [v,c,n,t,d] of data){
+let pay=c==='Income'
+if(pay)inc+=v
+else{spent+=v;cats[c]=(cats[c]||0)+v;if(t)trip+=v}
+if(filtered&&!t)continue
+let r=document.createElement('div');r.className='row'
+r.innerHTML='<small>Jan '+d+'</small><span></span><span class=muted>'+c+(t?' / Coast':'')+'</span><b class="'+(pay?'blue':'')+'">'+(pay?'+':'−')+money(v)+'</b>'
+r.children[1].textContent=n||c;r.children[1].style.overflowWrap='anywhere';$('rows').append(r)
+}
+let net=inc-spent,sorted=Object.entries(cats).sort((a,b)=>b[1]-a[1])
+$('bars').innerHTML=sorted.map(([c,v])=>'<div class=bar><b>'+money(v)+'</b>'+c+'<i style="width:'+100*v/sorted[0][1]+'%"></i></div>').join('')
+$('totals').innerHTML=[['Recorded income',inc],['Expenses',spent],['Recorded net',net]].map(([l,v])=>'<div><small>'+l+'</small><b class="'+(v<0?'neg':l==='Recorded net'?'blue':'')+'">'+money(v)+'</b></div>').join('')
+$('coast').textContent=money(trip)+' spent · '+money(spent-trip)+' outside this trip'
+$('listtitle').textContent=filtered?'Coast entries':'January entries'
+$('filter').textContent=filtered?'Show all entries':'Show trip entries'
+let left=[['Income',inc]],right=sorted.slice()
+if(net<0)left.push(['Shortfall',-net]);else if(net>0)right.push(['Remainder',net])
+let scale=240/Math.max(inc,spent),svg='<svg viewBox="0 0 820 350" role="img" aria-label="January flow. Complete amounts below.">'
+for(let side of [0,1]){let y=40,links=side?right:left
+links.forEach(([name,v],i)=>{let h=scale*v,a=side?395:185,b=side?615:395,sy=y+(side?0:i*10),ey=y+(side?i*10:0),m=(a+b)/2,color=name==='Shortfall'?'#a23d25':name==='Remainder'?'#2549bd':side?['#465e94','#657495','#9097ac','#555c78','#9d8778','#56617f'][i%6]:'#191d29'
+let anchor=side?32+i*43:45+i*45
+svg+='<path fill="none" stroke="'+color+'" d="M'+(side?615:185)+' '+((side?ey:sy)+h/2)+' L'+(side?644:170)+' '+(anchor-5)+'"/>'
+svg+='<path d="M'+a+' '+sy+' C'+m+' '+sy+' '+m+' '+ey+' '+b+' '+ey+' v'+h+' C'+m+' '+(ey+h)+' '+m+' '+(sy+h)+' '+a+' '+(sy+h)+'Z" fill="'+color+'" opacity=".83"/><text font-size="13" x="'+(side?648:4)+'" y="'+(side?32+i*43:45+i*45)+'">'+name+' '+money(v)+'</text>';y+=h})}
+$('diagram').innerHTML=svg+'</svg>'
+$('summary').innerHTML=[left,right].map((items,i)=>'<p><b>'+(i?'Uses':'Sources')+'</b> '+items.map(([c,v])=>c+' '+money(v)).join(' · ')+'</p>').join('')
+}
+$('entry').onsubmit=e=>{e.preventDefault();let v=Math.round(100*Number($('amount').value));data.unshift([v,$('cat').value,$('note').value,$('trip').value,15]);$('msg').textContent='Added '+money(v)+' to this demo';$('amount').value=$('note').value='';$('amount').focus();filtered=false;display()}
+$('filter').onclick=()=>{filtered=!filtered;display()}
+function forecast(){let m=+$('months').value;$('chart').innerHTML=Array.from({length:6},(_,i)=>{let k=m*(i+1)/6;return '<div class=bar><b>'+money(200000+k*50000)+'</b>Month '+k+'<i style="width:'+100*(4+k)/(4+m)+'%"></i></div>'}).join('')}
+$('months').onchange=forecast
+let buttons=document.querySelectorAll('nav button');buttons.forEach((btn,i)=>btn.onclick=()=>{buttons.forEach((b,j)=>{b.classList.toggle('on',i===j);$(['book','plan','flow'][j]).hidden=i!==j});$('totals').style.display=i===1?'none':'';$('title').textContent=i===1?'Savings outlook':'January 2027'})
+display();forecast()
+</script></html>

@@ -55,7 +55,7 @@ describe('Slice 0 interface', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Opening your local plan');
     expect(screen.getByRole('button', { name: 'Backup & settings' })).toBeDisabled();
     expect(screen.queryByRole('contentinfo')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Import a Wealthflow backup')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Import plan JSON')).not.toBeInTheDocument();
     await act(async () => finishLoad(baseline));
     expect(await screen.findByRole('heading', { name: 'Your plan' })).toBeInTheDocument();
     expect(screen.getByRole('contentinfo')).toBeInTheDocument();
@@ -68,7 +68,7 @@ describe('Slice 0 interface', () => {
     render(<App repository={repository} />);
     await openBackup(user);
     await screen.findByLabelText('Plan name');
-    const input = screen.getByLabelText('Import a Wealthflow backup');
+    const input = screen.getByLabelText('Import plan JSON');
     await user.upload(input, backupFile(syntheticPlan()));
     const heading = await screen.findByRole('heading', { name: 'Replace your current plan?' });
     expect(heading).toHaveFocus();
@@ -92,7 +92,7 @@ describe('Slice 0 interface', () => {
     await screen.findByLabelText('Plan name');
     const file = new File(['{}'], 'invalid.json', { type: 'application/json' });
     Object.defineProperty(file, 'text', { value: async () => '{}' });
-    await user.upload(screen.getByLabelText('Import a Wealthflow backup'), file);
+    await user.upload(screen.getByLabelText('Import plan JSON'), file);
     expect(await screen.findByRole('alert')).toHaveTextContent('not a supported Wealthflow backup');
     expect(await repository.load()).toEqual(baseline);
     expect(screen.queryByRole('button', { name: 'Replace plan with backup' })).not.toBeInTheDocument();
@@ -112,7 +112,7 @@ describe('Slice 0 interface', () => {
     const input = await screen.findByLabelText('Plan name');
     await user.clear(input);
     await user.type(input, 'Unsaved name');
-    await user.click(screen.getByRole('button', { name: 'Export JSON backup' }));
+    await user.click(screen.getByRole('button', { name: 'Export plan JSON' }));
     expect(click).toHaveBeenCalledOnce();
     expect(blob?.type).toBe('application/json');
     const text = await new Promise<string>((resolve, reject) => {
@@ -148,7 +148,7 @@ describe('Slice 0 interface', () => {
     await openBackup(user);
     await screen.findByLabelText('Plan name');
     expect(screen.getByLabelText('Forecast length')).toHaveValue('36');
-    await user.upload(screen.getByLabelText('Import a Wealthflow backup'), backupFile(createEmptyPlan('2028-03-01', 'replacement')));
+    await user.upload(screen.getByLabelText('Import plan JSON'), backupFile(createEmptyPlan('2028-03-01', 'replacement')));
     await user.click(await screen.findByRole('button', { name: 'Replace plan with backup' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not restore');
     expect(await repository.load()).toEqual(baseline);
@@ -163,8 +163,8 @@ describe('Slice 0 interface', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not open local storage');
     await openBackup(user, false);
     expect(repository.save).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Export JSON backup' })).toBeDisabled();
-    await user.upload(screen.getByLabelText('Import a Wealthflow backup'), backupFile(syntheticPlan()));
+    expect(screen.getByRole('button', { name: 'Export plan JSON' })).toBeDisabled();
+    await user.upload(screen.getByLabelText('Import plan JSON'), backupFile(syntheticPlan()));
     await user.click(await screen.findByRole('button', { name: 'Replace plan with backup' }));
     expect(await screen.findByLabelText('Plan name')).toHaveValue('Synthetic savings plan');
   });

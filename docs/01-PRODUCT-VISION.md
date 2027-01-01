@@ -1,5 +1,7 @@
 # Wealthflow — Product Vision
 
+> [Wealthflow v2 direction](wealthflow-v2/00-START-HERE.md) covers manual Bookkeeping, Planning and Flow. Earlier MVP scope, UI and task order below apply to the original planner. Preserve its calculation contracts and regression tests. The v2 brief describes planned work.
+
 **Status:** Product direction approved for personal-first MVP.  
 **One-line promise:** Save with confidence. See your future.
 
@@ -7,7 +9,7 @@
 
 People often know their take-home pay and already have automated transfers and recurring stock/fund purchases. Yet they cannot easily answer whether those commitments are comfortable, how much money they will accumulate, or how many shares they could own over time. Conventional budgeting, bookkeeping, brokerage, and retirement-planning apps solve adjacent problems but bring unnecessary complexity.
 
-## The only three questions Wealthflow must answer
+## The three questions Planning must answer
 
 1. **Am I saving enough?** Compare my scheduled savings and investments to *my* chosen contribution target, and show whether the schedule leaves a comfortable amount of money available.
 2. **How much will I accumulate?** Project cash contributions and balances across multiple destination accounts (savings, brokerage cash, 529, etc.) over selectable horizons.
@@ -19,7 +21,7 @@ Users should finish a short session feeling informed and confident about startin
 
 ## Product boundaries
 
-- **Not a budgeting app, not Mint, not bookkeeping.** No categorizing transactions, tracking receipts, bank statement imports, or expense dashboards.
+- Manual Bookkeeping includes categories, tags and spending views. Keep receipt scanning, bank statement imports and budget envelopes outside this scope.
 - **Not an investment/trading app.** No recommendations to buy or sell, trade execution, performance leaderboard, signals, or market predictions.
 - **Not a full retirement planner.** No tax optimization, Monte Carlo engines, social security, or longevity modeling in MVP.
 - **No account connection required.** User types plans and starting balances; the application works offline.

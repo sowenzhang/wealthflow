@@ -1,5 +1,7 @@
 # User Stories and UX Specification
 
+> [Wealthflow v2 direction](wealthflow-v2/00-START-HERE.md) covers manual Bookkeeping, Planning and Flow. Earlier MVP scope, UI and task order below apply to the original planner. Preserve its calculation contracts and regression tests. The v2 brief describes planned work.
+
 ## User stories, ordered by value
 
 1. As a semi-monthly earner, I can define a usual net paycheck and update the **actual** amount whenever I am paid, so the forecast reflects reality without losing the schedule.

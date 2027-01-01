@@ -1,5 +1,7 @@
 # Project Roadmap
 
+> Historical planner-only UX benchmark, kept for reference. The current direction is in [Wealthflow v2](wealthflow-v2/00-START-HERE.md); Bookkeeping visualizations (ranked category bars, calendar, annual net) are planned for milestone B2.
+
 - **Routes:** 1
 - **Stack:** React + TypeScript + Vite; native SVG; local IndexedDB
 - **Total time:** 49m

@@ -1,7 +1,7 @@
 import { openDB } from 'idb';
 import { describe, expect, it, vi } from 'vitest';
 import { MAX_BACKUP_BYTES, parseBackup, restoreBackup, serializeBackup } from '../src/storage/backup';
-import { createPlanRepository, type PlanRepository } from '../src/storage/repository';
+import { createPlanRepository, DATABASE_VERSION, type PlanRepository } from '../src/storage/repository';
 import { createEmptyPlan } from '../src/domain/plan';
 import { syntheticPlan } from './fixtures';
 
@@ -71,7 +71,7 @@ describe('versioned local backups', () => {
     const name = crypto.randomUUID();
     const repository = createPlanRepository(name);
     await repository.save(syntheticPlan());
-    const database = await openDB(name, 1);
+    const database = await openDB(name, DATABASE_VERSION);
     await database.put('plans', { schemaVersion: 99 }, 'baseline');
     await expect(repository.load()).rejects.toThrow('has not been replaced');
     expect(await database.get('plans', 'baseline')).toEqual({ schemaVersion: 99 });
@@ -96,7 +96,7 @@ describe('versioned local backups', () => {
     const name = crypto.randomUUID();
     const repository = createPlanRepository(name);
     await repository.save(syntheticPlan());
-    const database = await openDB(name, 1);
+    const database = await openDB(name, DATABASE_VERSION);
     await database.put('plans', { schemaVersion: 99 }, 'baseline');
     await expect(repository.save(syntheticPlan())).rejects.toThrow('incompatible or damaged');
     expect(await database.get('plans', 'baseline')).toEqual({ schemaVersion: 99 });
@@ -109,7 +109,7 @@ describe('versioned local backups', () => {
     const name = crypto.randomUUID();
     const repository = createPlanRepository(name);
     await repository.save(syntheticPlan());
-    const newer = await openDB(name, 2);
+    const newer = await openDB(name, DATABASE_VERSION + 1);
     await expect(repository.load()).rejects.toThrow('newer app');
     expect(await newer.get('plans', 'baseline')).toEqual(syntheticPlan());
     newer.close();

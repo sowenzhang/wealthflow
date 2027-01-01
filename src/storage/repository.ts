@@ -1,5 +1,7 @@
-import { openDB, type DBSchema } from 'idb';
 import { planSchema, type Plan } from '../domain/plan';
+import { connectDatabase, StorageError } from './database';
+
+export { DATABASE_VERSION, StorageError } from './database';
 
 export interface PlanRepository {
   load(): Promise<Plan | undefined>;
@@ -7,44 +9,14 @@ export interface PlanRepository {
   replace(plan: Plan): Promise<void>;
 }
 
-export const DATABASE_VERSION = 1;
-export class StorageError extends Error {}
-
-interface WealthflowDatabase extends DBSchema {
-  plans: { key: string; value: Plan };
-}
-
 export function createPlanRepository(databaseName = 'wealthflow'): PlanRepository {
   let expected: string | undefined;
   let loaded = false;
-  const connect = () => new Promise<Awaited<ReturnType<typeof openDB<WealthflowDatabase>>>>((resolve, reject) => {
-    let blocked = false;
-    const opening = openDB<WealthflowDatabase>(databaseName, DATABASE_VERSION, {
-      upgrade(database, oldVersion) {
-        if (oldVersion === 0) database.createObjectStore('plans');
-      },
-      blocked() {
-        blocked = true;
-        reject(new StorageError('Local storage is blocked by another open tab. Close other Wealthflow tabs and reload. Saved data was not replaced.'));
-      },
-      blocking(_currentVersion, _blockedVersion, event) {
-        if (event.target instanceof IDBDatabase) event.target.close();
-      },
-    });
-    opening.then((database) => {
-      if (blocked) database.close();
-      else resolve(database);
-    }, (cause: unknown) => {
-      reject(cause instanceof DOMException && cause.name === 'VersionError'
-        ? new StorageError('This browser database was created by a newer app. Use that version or restore a backup there; it has not been erased.')
-        : cause);
-    });
-  });
 
   async function write(plan: Plan, replace: boolean) {
     const validated = planSchema.parse(plan);
     const fingerprint = JSON.stringify(validated);
-    const database = await connect();
+    const database = await connectDatabase(databaseName);
     try {
       const transaction = database.transaction('plans', 'readwrite');
       const operation = async () => {
@@ -69,7 +41,7 @@ export function createPlanRepository(databaseName = 'wealthflow'): PlanRepositor
 
   return {
     async load() {
-      const database = await connect();
+      const database = await connectDatabase(databaseName);
       try {
         const value = await database.get('plans', 'baseline');
         if (value === undefined) {

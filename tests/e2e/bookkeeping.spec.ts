@@ -1,0 +1,118 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test } from '@playwright/test';
+import { serializeBackup } from '../../src/storage/backup';
+import { syntheticPlan } from '../fixtures';
+
+test('a fresh install opens account-free Bookkeeping and stores exact-cent entries', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Bookkeeping' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Bookkeeping', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('heading', { name: 'Your plan' })).toHaveCount(0);
+
+  const amount = page.getByLabel('Amount (USD)');
+  await amount.fill('0.10');
+  await page.getByRole('button', { name: 'Save entry' }).click();
+  await expect(page.getByRole('listitem')).toHaveCount(1);
+  await amount.fill('0.20');
+  await page.getByRole('button', { name: 'Save entry' }).click();
+  await expect(page.getByRole('listitem')).toHaveCount(2);
+  await expect(page.getByRole('listitem').filter({ hasText: '−$0.10' })).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: '−$0.20' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('listitem')).toHaveCount(2);
+});
+
+test('Backup & settings replaces the workspace, retains drafts, and returns keyboard focus', async ({ page }) => {
+  await page.goto('/');
+  const amount = page.getByRole('region', { name: 'Bookkeeping' }).getByLabel('Amount (USD)');
+  await amount.fill('12.25');
+  const settings = page.getByRole('button', { name: 'Backup & settings' });
+  await settings.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Backup & settings' })).toBeFocused();
+  await expect(amount).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Export ledger JSON' })).toBeVisible();
+  await page.getByLabel('Settings section').selectOption('planning');
+  await expect(page.getByRole('heading', { name: 'Plan backup & restore' })).toBeVisible();
+  await page.getByRole('button', { name: 'Back to Bookkeeping' }).click();
+  await expect(settings).toBeFocused();
+  await expect(amount).toHaveValue('12.25');
+
+  await page.getByRole('button', { name: 'Planning', exact: true }).click();
+  await page.getByRole('button', { name: 'Skip guide' }).click();
+  await page.getByRole('button', { name: 'Add account', exact: true }).click();
+  await page.getByLabel('Account name').fill('Synthetic draft');
+  await settings.click();
+  await expect(page.getByLabel('Account name')).toBeHidden();
+  await page.getByRole('button', { name: 'Back to Planning' }).click();
+  await expect(page.getByLabel('Account name')).toHaveValue('Synthetic draft');
+  await page.getByRole('button', { name: 'Bookkeeping', exact: true }).click();
+  await page.getByRole('button', { name: 'Planning', exact: true }).click();
+  await expect(page.getByLabel('Account name')).toHaveValue('Synthetic draft');
+});
+
+test('a plan-only restore keeps the ledger draft and returns focus to the file control', async ({ page }) => {
+  await page.goto('/');
+  const amount = page.getByLabel('Amount (USD)');
+  await amount.fill('12.25');
+  await page.getByRole('button', { name: 'Backup & settings' }).click();
+  const file = page.getByLabel('Import ledger, combined or plan JSON');
+  await file.setInputFiles({
+    name: 'synthetic.json', mimeType: 'application/json',
+    buffer: Buffer.from(serializeBackup(syntheticPlan(), '2028-02-01T00:00:00.000Z')),
+  });
+  await expect(page.getByRole('heading', { name: 'Review backup replacement' })).toBeFocused();
+  await page.getByRole('button', { name: 'Replace listed data' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Backup restored' })).toBeVisible();
+  await expect(file).toBeFocused();
+  await page.getByRole('button', { name: 'Back to Bookkeeping' }).click();
+  await expect(amount).toHaveValue('12.25');
+});
+
+for (const width of [320, 1280]) {
+  test(`ledger focus clears labels and trip dates stay optional at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/');
+    const amount = page.getByLabel('Amount (USD)');
+    await amount.focus();
+    await expect(amount).toBeFocused();
+    const outlineWidth = await amount.evaluate((control) => parseFloat(getComputedStyle(control).outlineWidth));
+    expect(outlineWidth).toBeGreaterThan(0);
+    await page.getByText('Create a tag', { exact: true }).click();
+    await expect(page.getByLabel('Kind')).toHaveValue('general');
+    await expect(page.getByRole('checkbox', { name: 'Add trip dates (optional)' })).toHaveCount(0);
+    await page.getByLabel('Kind').selectOption('trip');
+    await expect(page.getByLabel('Start date', { exact: true })).toBeHidden();
+    await page.getByRole('checkbox', { name: 'Add trip dates (optional)' }).check();
+    await expect(page.getByLabel('Start date', { exact: true })).toHaveAccessibleDescription(/do not limit/);
+    await expect(page.getByLabel('End date', { exact: true })).toBeVisible();
+    await amount.focus();
+    const gaps = await page.locator('.ledger-form label:not(.check-label), .tag-form label:not(.check-label)').evaluateAll((labels, outlineClearance) =>
+      labels.map((label) => {
+        const text = document.createRange();
+        text.selectNode(label.firstChild!);
+        const control = label.querySelector('input, select')!;
+        return control.getBoundingClientRect().top - text.getBoundingClientRect().bottom - outlineClearance;
+      }), outlineWidth + await amount.evaluate((control) => parseFloat(getComputedStyle(control).outlineOffset)));
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([]);
+  });
+}
+
+test('Planning tab labels fit at 320px and Help returns to the page that opened it', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto('/');
+  const brandTop = (await page.locator('.brand').boundingBox())!.y;
+  expect(Math.abs((await page.getByRole('button', { name: 'Backup & settings' }).boundingBox())!.y - brandTop)).toBeLessThan(8);
+  await page.getByRole('button', { name: 'Planning', exact: true }).click();
+  await page.getByRole('button', { name: 'Skip guide' }).click();
+  const overflowing = await page.locator('.workspace-tabs button').evaluateAll((tabs) =>
+    tabs.filter((tab) => tab.scrollWidth > tab.clientWidth).map((tab) => tab.textContent));
+  expect(overflowing).toEqual([]);
+
+  await page.getByRole('button', { name: 'Backup & settings' }).click();
+  await page.getByRole('button', { name: 'Help about Wealthflow' }).click();
+  await page.getByRole('button', { name: 'Back to Backup & settings' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Backup & settings' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Help about Wealthflow' })).toBeFocused();
+});

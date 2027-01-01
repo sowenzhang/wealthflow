@@ -190,6 +190,7 @@ describe('Slices 2/3 in a single workspace', () => {
     await user.type(screen.getByLabelText('Minimum cash per spendable account (USD)'), '1000');
     await user.type(screen.getByLabelText('Monthly essential reserve (USD)'), '3000');
     await user.click(screen.getByRole('button', { name: 'Save plan settings' }));
+    await user.click(screen.getByRole('button', { name: 'Back to Planning' }));
     await waitFor(() => expect(result().getByText('Projected spendable cash goes below zero.')).toBeInTheDocument());
     expect(result().getByText(/Below your 25% target/)).toBeInTheDocument();
     expect(result().getByText('At least one spendable account falls below your buffer.')).toBeInTheDocument();

@@ -1,5 +1,7 @@
 # Architecture — Local-first Forecasting Utility
 
+> [Wealthflow v2 direction](wealthflow-v2/00-START-HERE.md) covers manual Bookkeeping, Planning and Flow. Earlier MVP scope, UI and task order below apply to the original planner. Preserve its calculation contracts and regression tests. The v2 brief describes planned work.
+
 ## Technical direction
 
 **Initial delivery:** installable/offline-capable responsive web app using React, TypeScript, Vite, and native SVG/table projection views. No server, API, authentication, or hosted dependency to *calculate* forecasts. A development web server is allowed during local work; a built PWA can be served as static files if users access it through a website. Offline installability requires correct service worker behavior and an appropriate secure origin when hosted.

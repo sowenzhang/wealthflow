@@ -1,5 +1,7 @@
 # Implementation Plan — Narrow Vertical Slices
 
+> [Wealthflow v2 direction](wealthflow-v2/00-START-HERE.md) covers manual Bookkeeping, Planning and Flow. Earlier MVP scope, UI and task order below apply to the original planner. Preserve its calculation contracts and regression tests. The v2 brief describes planned work.
+
 Work in small, demonstrable increments. Do not generate a large app in one undifferentiated step. Before each slice: review product boundaries and relevant acceptance tests. After each slice: run checks, document decisions, show demo scenario, and list remaining gaps.
 
 ## Slice 0 — Scaffold and test architecture
