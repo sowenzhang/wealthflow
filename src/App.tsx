@@ -19,12 +19,13 @@ import { LedgerOutlook } from './features/bookkeeping/LedgerOutlook';
 import { LedgerYear } from './features/bookkeeping/LedgerYear';
 import { SplitEditor } from './features/bookkeeping/SplitEditor';
 import { PlanningWorkspace } from './PlanningWorkspace';
+import { FlowWorkspace } from './features/flow/FlowWorkspace';
 import { captureBackupRevision, MAX_BACKUP_BYTES, parseBackupDocument, readPersistedSnapshot, restoreBackupDocument, serializeBackupV2 } from './storage/backup';
 import { createLedgerRepository, type LedgerRepository } from './storage/ledgerRepository';
 import { createPlanRepository, type PlanRepository } from './storage/repository';
 import { exportBackupFile, selectNativeBackup } from './platform/backupFiles';
 
-type Workspace = 'bookkeeping' | 'planning';
+type Workspace = 'bookkeeping' | 'planning' | 'flow';
 type LedgerView = 'ledger' | 'calendar' | 'outlook' | 'year';
 type SplitUndo = { original: LedgerTransaction; added: LedgerTransaction[] };
 type BackupDocument = ReturnType<typeof parseBackupDocument>;
@@ -38,7 +39,7 @@ function localDate() {
 function lastWorkspace(): Workspace {
   try {
     const saved = window.localStorage.getItem('wealthflow.last-workspace.v2');
-    return saved === 'planning' || saved === 'bookkeeping' ? saved : 'bookkeeping';
+    return saved === 'planning' || saved === 'bookkeeping' || saved === 'flow' ? saved : 'bookkeeping';
   } catch { return 'bookkeeping'; }
 }
 
@@ -57,8 +58,11 @@ export function App({
 }) {
   const [planRepository] = useState(() => repository ?? createPlanRepository(databaseName));
   const [ledgerRepository] = useState(() => providedLedgerRepository ?? createLedgerRepository(databaseName));
+  // Flow reads and copies reserve settings through its own connection so Planning's save check still sees outside changes.
+  const [flowPlanRepository] = useState(() => repository ?? createPlanRepository(databaseName));
   const [workspace, setWorkspace] = useState<Workspace>(initialWorkspace ?? (repository ? 'planning' : lastWorkspace()));
   const [planningOpened, setPlanningOpened] = useState(workspace === 'planning');
+  const [flowOpened, setFlowOpened] = useState(workspace === 'flow');
   const [planEpoch, setPlanEpoch] = useState(0);
   const [ledgerEpoch, setLedgerEpoch] = useState(0);
   const [planHasDrafts, setPlanHasDrafts] = useState(false);
@@ -72,7 +76,7 @@ export function App({
   const [ledgerHasDraft, setLedgerHasDraft] = useState(false);
   const [page, setPage] = useState<'workspace' | 'settings' | 'help'>('workspace');
   const [helpReturnPage, setHelpReturnPage] = useState<'workspace' | 'settings'>('workspace');
-  const [settingsScope, setSettingsScope] = useState<Workspace>(workspace);
+  const [settingsScope, setSettingsScope] = useState<'bookkeeping' | 'planning'>(workspace === 'planning' ? 'planning' : 'bookkeeping');
   const [selectedMonth, setSelectedMonth] = useState(today.slice(0, 7));
   const [entryType, setEntryType] = useState<'income' | 'expense' | 'refund' | 'transfer'>('expense');
   const [entryAmount, setEntryAmount] = useState('');
@@ -111,6 +115,9 @@ export function App({
   const restoreLedgerImportFocus = useRef(false);
   const restoreHelpFocus = useRef(false);
   const restoreSettingsFocus = useRef(false);
+  const focusEntries = useRef(false);
+  // While Flow writes to the saved plan, navigation waits so no Planning draft can start and then be remounted away.
+  const flowWriting = useRef(false);
   const settingsScroll = useRef(0);
   const helpScroll = useRef(0);
   const tagHasDraft = Boolean(tagName || tagStartDate || tagEndDate);
@@ -237,11 +244,27 @@ export function App({
   })();
 
   function rememberWorkspace(next: Workspace) {
+    if (flowWriting.current) return;
     setPage('workspace');
     setWorkspace(next);
     if (next === 'planning') setPlanningOpened(true);
+    if (next === 'flow') setFlowOpened(true);
     try { window.localStorage.setItem('wealthflow.last-workspace.v2', next); }
     catch { setLedgerStatus('Workspace changed, but this browser could not remember your last workspace.'); }
+  }
+
+  useEffect(() => {
+    if (!focusEntries.current || workspace !== 'bookkeeping' || ledgerView !== 'ledger') return;
+    focusEntries.current = false;
+    entriesHeading.current?.focus();
+  }, [workspace, ledgerView, reviewFilter]);
+
+  function openLedgerFromFlow(month: string, categoryId?: string) {
+    focusEntries.current = true;
+    setSelectedMonth(month);
+    setReviewFilter({ ...emptyReviewFilter, ...(categoryId ? { categoryId } : {}) });
+    setLedgerView('ledger');
+    rememberWorkspace('bookkeeping');
   }
 
   function markLedgerDraft() {
@@ -1089,20 +1112,25 @@ export function App({
       <nav className="app-workspaces" aria-label="Workspaces">
         <button type="button" aria-current={page === 'workspace' && workspace === 'bookkeeping' ? 'page' : undefined} onClick={() => rememberWorkspace('bookkeeping')}>Bookkeeping</button>
         <button type="button" aria-current={page === 'workspace' && workspace === 'planning' ? 'page' : undefined} onClick={() => rememberWorkspace('planning')}>Planning</button>
+        <button type="button" aria-current={page === 'workspace' && workspace === 'flow' ? 'page' : undefined} onClick={() => rememberWorkspace('flow')}>Flow</button>
       </nav>
       <div className="actions">
         <button type="button" className="text-button" ref={settingsButton} aria-current={settingsOpen ? 'page' : undefined}
           disabled={workspace === 'planning' && !planningReady && !settingsOpen} onClick={() => {
-          if (settingsOpen) return;
+          if (settingsOpen || flowWriting.current) return;
           if (!helpOpen) settingsScroll.current = window.scrollY;
           setLedgerStatus('');
-          setSettingsScope(workspace);
+          setSettingsScope(workspace === 'planning' ? 'planning' : 'bookkeeping');
           setPage('settings');
         }}>Backup &amp; settings</button>
       </div>
     </header>
     <main id="app-main" tabIndex={-1} aria-busy={ledgerLoading || ledgerBusy}>
       {workspaceContent}
+      {flowOpened && <FlowWorkspace ledger={ledger} ledgerLoading={ledgerLoading} ledgerError={ledgerError} month={selectedMonth} today={today}
+        visible={page === 'workspace' && workspace === 'flow'} planRepository={flowPlanRepository} planEpoch={planEpoch} planHasDrafts={planHasDrafts}
+        onMonthChange={setSelectedMonth} onPlanChanged={() => setPlanEpoch((epoch) => epoch + 1)} onOpenLedger={openLedgerFromFlow}
+        onOpenPlanning={() => rememberWorkspace('planning')} onBusyChange={(busy) => { flowWriting.current = busy; }} />}
       {helpOpen && <Help returnLabel={helpReturnPage === 'settings' ? 'Back to Backup & settings' : 'Back to your workspace'} onReturn={() => {
         restoreHelpFocus.current = true;
         setPage(helpReturnPage);
@@ -1112,7 +1140,7 @@ export function App({
           restoreSettingsFocus.current = true;
           setLedgerStatus('');
           setPage('workspace');
-        }}>Back to {workspace === 'planning' ? 'Planning' : 'Bookkeeping'}</button>
+        }}>Back to {workspace === 'planning' ? 'Planning' : workspace === 'flow' ? 'Flow' : 'Bookkeeping'}</button>
         <h1 ref={settingsHeading} tabIndex={-1}>Backup &amp; settings</h1>
         <label className="settings-scope">Settings section
           <select value={settingsScope} onChange={(event) => {
@@ -1171,7 +1199,7 @@ export function App({
         </details>
       </div>
     </main>
-    {workspace === 'bookkeeping' ? !ledgerLoading && <footer>Stored on this device · Manual records and projections are not financial advice</footer> :
+    {workspace !== 'planning' ? !ledgerLoading && <footer>Stored on this device · Manual records and projections are not financial advice</footer> :
       planningReady && <footer>Stored on this device · Manual records and projections are not financial advice</footer>}
   </>;
 }

@@ -489,8 +489,95 @@ button.danger:hover:not(:disabled) { background: #86311d; }
 .year-legend .swatch.recorded { background: var(--cobalt); }
 .year-legend .swatch.projected { border: 2px solid #191d29; }
 .year-legend .swatch.projected.partial { border: 2px dashed var(--muted); }
+/* B4 Wealth Flow */
+.flow-workspace > .ledger-toolbar { margin-bottom: 20px; }
+.flow-planned-month { display: grid; gap: 6px; margin: 0; font-size: 14px; }
+.flow-status { margin: 0 0 16px; color: var(--muted); }
+.flow-status strong { color: #191d29; }
+.flow-diagram { margin: 8px 0 24px; }
+.flow-caption { font: 22px Georgia, serif; margin-bottom: 12px; }
+.flow-diagram svg { display: block; width: 100%; height: auto; max-width: 980px; overflow: visible; }
+.flow-diagram svg text { font-size: 14px; fill: #191d29; font-variant-numeric: tabular-nums; }
+.flow-diagram svg text.flow-amount { fill: var(--muted); }
+.flow-pool { fill: #191d29; }
+.flow-band { cursor: pointer; }
+.flow-diagram svg text.flow-column { font-size: 12px; fill: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.flow-band:hover path { opacity: 1; }
+.flow-band:hover text:not(.flow-amount) { text-decoration: underline; }
+.flow-note { margin: -4px 0 12px; }
+.flow-band path { opacity: 0.8; }
+.flow-band rect, .flow-band path { fill: #657495; }
+.flow-band.kind-income :is(rect, path), .flow-band.kind-net-refund :is(rect, path) { fill: #465e94; }
+.flow-band.kind-net-refund path { opacity: 0.55; }
+.flow-band.kind-remainder :is(rect, path), .flow-band.kind-unallocated :is(rect, path) { fill: var(--cobalt); }
+.flow-band.kind-reserve :is(rect, path) { fill: #51596c; }
+.flow-band.kind-allocation :is(rect, path) { fill: #2f6f8f; }
+.flow-band.kind-other :is(rect, path) { fill: #767e96; }
+.flow-band:is(.kind-unfunded, .kind-unconfirmed) :is(rect, path) { fill: var(--rust); }
+.flow-band.kind-unconfirmed path { opacity: 0.45; }
+.flow-band.muted :is(rect, path) { opacity: 0.45; }
+.flow-band.muted text { fill: var(--muted); }
+.flow-band.selected path { opacity: 1; }
+.flow-narrow-note { display: none; }
+.flow-body { display: grid; gap: 24px; align-items: start; }
+.flow-body > .flow-detail { margin: 0; }
+@media (min-width: 1100px) {
+  .flow-body:has(> .flow-detail) { grid-template-columns: minmax(0, 640px) minmax(320px, 1fr); }
+  .flow-body > .flow-detail { position: sticky; top: 16px; }
+}
+.flow-table { font-variant-numeric: tabular-nums; max-width: 640px; }
+.flow-item { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
+.flow-table :is(td, th) { vertical-align: middle; padding: 6px 12px; }
+.flow-table th .text-button { padding: 4px 0; min-width: 44px; text-align: left; }
+.flow-table td { text-align: right; white-space: nowrap; }
+.flow-table thead th:not(:first-child) { text-align: right; }
+.flow-table .flow-group th { padding-top: 16px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.flow-table .flow-total :is(th, td) { font-weight: 600; border-top: 1px solid #191d29; }
+.flow-table tr.selected { background: #eef0f8; }
+.flow-table tr:is(.kind-unfunded, .kind-unconfirmed) :is(td, .text-button) { color: var(--rust); }
+.flow-table tr.flow-member th { padding-left: 24px; }
+.flow-table .flow-expand { font-size: 13px; }
+.flow-detail { margin: 0 0 32px; padding: 16px 18px; background: #f4f5f9; border-left: 3px solid var(--cobalt); max-width: 720px; }
+.flow-detail h2 { font: 20px Georgia, serif; margin: 0 0 8px; }
+.flow-detail h2:focus { outline: none; }
+.flow-detail h2:focus-visible { outline: 3px solid var(--cobalt); outline-offset: 3px; }
+.flow-detail > .actions { margin-bottom: 4px; }
+.reserve-equation { font-variant-numeric: tabular-nums; font-weight: 600; margin: 0 0 12px; }
+.flow-rows, .flow-members { list-style: none; margin: 0 0 8px; padding: 0; border-top: 1px solid var(--line); }
+.flow-rows li { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.flow-rows .amount { font-variant-numeric: tabular-nums; text-align: right; }
+.flow-rows .amount.negative { color: var(--rust); }
+.flow-members li { padding: 6px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.flow-assumptions { margin: 0 0 20px; }
+.flow-assumptions ul { margin: 8px 0 0; padding-left: 20px; color: var(--muted); }
+.flow-unmet, .flow-accumulation { margin-top: 32px; }
+.flow-unmet h2, .flow-accumulation h2 { font: 22px Georgia, serif; margin-bottom: 8px; }
+.flow-destinations { font-variant-numeric: tabular-nums; min-width: 620px; margin-top: 24px; }
+.flow-destinations caption { text-align: left; font-weight: 600; padding-bottom: 8px; }
+.flow-destinations td { text-align: right; }
+.reserve-snapshot { margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--line); max-width: 880px; }
+.reserve-snapshot > summary { font-weight: 600; cursor: pointer; }
+.reserve-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+.reserve-choices fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.reserve-choices legend { font-weight: 600; margin-bottom: 4px; }
+.reserve-choices .check-label { margin-top: 4px; }
+.reserve-choices .muted { color: var(--muted); font-size: 13px; }
+.reserve-estimate { margin-top: 24px; }
+.reserve-estimate h3 { font: 20px Georgia, serif; margin: 0 0 8px; }
+.reserve-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 0 0 8px; padding: 12px 0; border-block: 1px solid var(--line); }
+.reserve-facts dt { font-size: 13px; color: var(--muted); }
+.reserve-facts dd { margin: 4px 0 0; font-variant-numeric: tabular-nums; }
+.reserve-plan-fields { display: flex; flex-wrap: wrap; gap: 16px 24px; margin: 12px 0; }
+.reserve-plan-fields label { display: grid; gap: 6px; margin: 0; }
+.reserve-diff { font-variant-numeric: tabular-nums; margin: 8px 0 12px; }
 @media (max-width: 760px) {
   .ledger-totals.with-projection { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .flow-diagram svg { display: none; }
+  .flow-narrow-note { display: block; }
+  .reserve-choices, .reserve-facts { grid-template-columns: minmax(0, 1fr); }
+  .flow-rows li { gap: 8px; }
+  .flow-toolbar-spacer { display: none; }
+  .flow-table :is(td, th) { padding: 6px; }
   .occurrence-row { grid-template-columns: 44px minmax(0, 1fr) max-content; gap: 8px; }
   .occurrence-form, .expectation-form { grid-template-columns: minmax(0, 1fr); }
 }
