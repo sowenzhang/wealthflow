@@ -77,7 +77,7 @@ for unexpected errors, a technical trace. It never records amounts, names,
 notes or record dates; an amount involved in a failure is logged only as
 positive, negative, zero or not a number, and names you typed are replaced by
 `[name]`. Days roll over at local midnight and are kept for 3 days by default
-(Off, 1, 3, 7 or 14 days, at most 5,000 events). Under **Backup & settings →
+(Off, 1, 2 or 3 days at most, and no more than 5,000 events). Under **Backup & settings →
 Activity log** choose how long to keep it or open **View activity log** to
 filter problems, download a `.log` file (JSON Lines) to share yourself, or
 clear it. The log is stored separately from your records, is not included in

@@ -23,7 +23,8 @@ export interface ActivityEntry {
   error?: { name: string; message?: string; stack?: string };
 }
 
-export const RETENTION_CHOICES = [0, 1, 3, 7, 14] as const;
+/** The owner capped retention at 3 days. */
+export const RETENTION_CHOICES = [0, 1, 2, 3] as const;
 export type RetentionDays = typeof RETENTION_CHOICES[number];
 export const DEFAULT_RETENTION: RetentionDays = 3;
 /** Upper bound so a loop of errors cannot fill the device. The oldest entries go first. */

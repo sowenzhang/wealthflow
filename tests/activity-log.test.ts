@@ -84,7 +84,7 @@ describe('activity log retention', () => {
     await log.flush();
     expect(await log.list()).toEqual([]);
     expect(await createActivityLog(name).retention()).toBe(0);
-    await expect(log.setRetention(5 as never)).rejects.toThrow(RangeError);
+    await expect(log.setRetention(7 as never)).rejects.toThrow(RangeError);
   });
 
   it('honours Off chosen in another tab on the next write', async () => {
