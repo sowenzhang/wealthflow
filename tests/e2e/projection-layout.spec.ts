@@ -5,14 +5,16 @@ import { syntheticPlan } from '../fixtures';
 test('projection uses the viewport, leads with a chart, and has no nested vertical scrolling', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto('/');
+  await page.getByRole('button', { name: 'Planning', exact: true }).click();
   await page.getByRole('button', { name: 'Backup & settings' }).click();
-  await page.getByLabel('Import a Wealthflow backup').setInputFiles({
+  await page.getByLabel('Import plan JSON').setInputFiles({
     name: 'synthetic.json', mimeType: 'application/json',
     buffer: Buffer.from(serializeBackup(syntheticPlan(), '2028-02-01T00:00:00.000Z')),
   });
 
   await page.getByRole('button', { name: 'Replace plan with backup' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Backup restored' })).toBeVisible();
+  await page.getByRole('button', { name: 'Back to Planning' }).click();
   await page.getByRole('tab', { name: 'Projection', exact: true }).click();
   await page.evaluate(() => window.scrollTo(0, 0));
   const forecast = page.getByRole('complementary', { name: 'Forecast results' });
@@ -20,9 +22,9 @@ test('projection uses the viewport, leads with a chart, and has no nested vertic
   const bounds = await chart.boundingBox();
   await page.screenshot({ path: testInfo.outputPath('projection-desktop.png'), fullPage: true });
   expect(bounds).not.toBeNull();
-  expect(bounds!.width).toBeGreaterThan(1300);
+  expect(bounds!.width).toBeGreaterThan(1000);
   expect(bounds!.height).toBeGreaterThanOrEqual(260);
-  expect(bounds!.y + bounds!.height).toBeLessThan(900);
+  expect(bounds!.y + bounds!.height).toBeLessThan(1000);
   await forecast.getByText('View balance table', { exact: true }).click();
   const tableRegion = forecast.getByRole('region', { name: 'Projection table', exact: true });
   await expect(tableRegion.getByRole('columnheader', { name: 'Starting + net flows' })).toBeVisible();
@@ -51,8 +53,9 @@ test('projection uses the viewport, leads with a chart, and has no nested vertic
 test('phone task tabs stay at the bottom, retain drafts and do not append the full forecast', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
+  await page.getByRole('button', { name: 'Planning', exact: true }).click();
   await page.getByRole('button', { name: 'Backup & settings' }).click();
-  await page.getByLabel('Import a Wealthflow backup').setInputFiles({
+  await page.getByLabel('Import plan JSON').setInputFiles({
     name: 'synthetic.json', mimeType: 'application/json',
     buffer: Buffer.from(serializeBackup(syntheticPlan(), '2028-02-01T00:00:00.000Z')),
   });

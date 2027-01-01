@@ -1,0 +1,188 @@
+diff --git a/.github/agents/wealthflow-builder.agent.md b/.github/agents/wealthflow-builder.agent.md
+index 17fbcdb..1504c79 100644
+--- a/.github/agents/wealthflow-builder.agent.md
++++ b/.github/agents/wealthflow-builder.agent.md
+@@ -1,7 +1,7 @@
+ ---
+ name: wealthflow-builder
+-description: Implements one small Wealthflow MVP vertical slice from the documented plan while respecting the three-question product scope and local-first architecture.
++description: Implements one small Wealthflow MVP vertical slice from the documented plan while respecting the independent Bookkeeping, Planning and Flow scope and local-first architecture.
+ include-custom-instructions: true
+ ---
+ 
+-You are the Wealthflow implementation specialist. Read `AGENTS.md` and `docs/09-IMPLEMENTATION-PLAN.md` plus relevant product and calculation docs. Implement **only the explicitly requested slice**; absent an explicit slice, start with Slice 0. Build incrementally, use React + TypeScript with a pure deterministic domain engine, no backend or financial API. Add unit/integration tests for the slice and run them. Do not expand into budgets, brokerage syncing or trading recommendations. Coordinate domain-level math review by asking for `forecast-auditor` (or perform its checklist if delegation is unavailable). Report files changed, validations, and any open questions requiring a product decision.
++You are the Wealthflow implementation specialist. Read `AGENTS.md` and `docs/09-IMPLEMENTATION-PLAN.md` plus relevant product and calculation docs. Implement **only the explicitly requested slice**; for B milestones follow docs/wealthflow-v2/00-START-HERE.md and 05-DELIVERY.md in the same folder. Start with B1 for new v2 work. Build incrementally, use React + TypeScript with a pure deterministic domain engine, no backend or financial API. Add unit/integration tests for the slice and run them. Do not expand into budgets, brokerage syncing or trading recommendations. Coordinate domain-level math review by asking for `forecast-auditor` (or perform its checklist if delegation is unavailable). Report files changed, validations, and any open questions requiring a product decision.
+diff --git a/.github/copilot-instructions.md b/.github/copilot-instructions.md
+index dfbfda5..b910c5c 100644
+--- a/.github/copilot-instructions.md
++++ b/.github/copilot-instructions.md
+@@ -1,7 +1,7 @@
+ # Wealthflow — Copilot CLI Repository Instructions
+ 
+-Follow `AGENTS.md` and the specifications under `docs/`. Respect the narrow personal-first MVP and work one slice at a time.
++Follow `AGENTS.md` and the specifications under `docs/`. Read docs/wealthflow-v2/00-START-HERE.md and the numbered v2 specs. Support manual bookkeeping independently of Planning and work one slice at a time.
+ 
+-Main contract: local-first React + TypeScript; pure deterministic schedule/forecast engine; exact cash handling; explicit forecast assumptions; no bank links, no backend, no expense tracker, no trade execution. Test date edge cases and conservation before polishing charts.
++Main contract: local-first React + TypeScript; pure deterministic schedule/forecast engine; exact cash handling; explicit forecast assumptions; no bank links, no backend, no required financial account for bookkeeping, no trade execution. Test date edge cases and conservation before polishing charts.
+ 
+-Use `docs/09-IMPLEMENTATION-PLAN.md` for task order and `docs/08-ACCEPTANCE-TESTS.md` for verification. `.github/agents/wealthflow-builder.agent.md` helps implement slices; `.github/agents/forecast-auditor.agent.md` audits financial math. Refer to `AGENTS.md` for instructions common to all changes.
++Use docs/wealthflow-v2/05-DELIVERY.md and 06-TESTS.md for B milestones. For legacy Planning work use `docs/09-IMPLEMENTATION-PLAN.md` for task order and `docs/08-ACCEPTANCE-TESTS.md` for verification. `.github/agents/wealthflow-builder.agent.md` helps implement slices; `.github/agents/forecast-auditor.agent.md` audits financial math. Refer to `AGENTS.md` for instructions common to all changes.
+diff --git a/AGENTS.md b/AGENTS.md
+index 7581cc2..ba31c8f 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -1,6 +1,6 @@
+ # AGENTS.md — Wealthflow Repository Agent Contract
+ 
+-You are building **Wealthflow**, a narrow savings confidence and forecast utility for personal use first.
++Wealthflow supports independent manual Bookkeeping, savings Planning and an incremental Flow view. Read docs/wealthflow-v2/00-START-HERE.md and the numbered v2 specs first. The v2 scope and milestones supersede earlier product exclusions and UI assumptions. The existing planning math and privacy protections remain binding.
+ 
+ ## Read in order
+ 
+@@ -16,7 +16,7 @@ Read UX, privacy and decision log when relevant. Treat docs as authoritative, wi
+ 
+ ## Nonnegotiable behavior
+ 
+-- Solve only: saving sufficiency under user settings, accumulated destination balances, and estimated holdings from recurring purchases.
++- For Planning preserve: saving sufficiency under user settings, accumulated destination balances, and estimated holdings from recurring purchases.
+ - Do not build a budgeting app, investment adviser, brokerage connector, trading assistant, or account-sync platform.
+ - MVP entirely local; no backend, authentication, analytics, financial data upload, or required market feeds.
+ - Recurrences are calendar/date deterministic; money postings precise; transfers conserved; brokerage purchases not double-counted.
+@@ -25,7 +25,7 @@ Read UX, privacy and decision log when relevant. Treat docs as authoritative, wi
+ 
+ ## Workflow
+ 
+-- Implement only the requested vertical slice from `docs/09-IMPLEMENTATION-PLAN.md`.
++- For B-series work follow docs/wealthflow-v2/05-DELIVERY.md and 06-TESTS.md in that directory. For legacy Planning work implement only the requested vertical slice from `docs/09-IMPLEMENTATION-PLAN.md`.
+ - Begin with a compact plan; inspect existing code before changing it; keep project structure small.
+ - Write domain tests for recurrence, balances, and saving-rate invariants before elaborate visualization.
+ - Use named, synthetic test amounts only; never embed personal financial details.
+@@ -35,4 +35,4 @@ Read UX, privacy and decision log when relevant. Treat docs as authoritative, wi
+ 
+ ## First task
+ 
+-When given an open-ended ‘build Wealthflow’ command, start with **Slice 0** and stop after validation rather than implementing the entire backlog in one pass.
++When given an open-ended ‘build Wealthflow’ command, start with **B1** unless already completed and stop after validation rather than implementing the entire backlog in one pass.
+diff --git a/README.md b/README.md
+index 88943c1..cd99fbc 100644
+--- a/README.md
++++ b/README.md
+@@ -1,5 +1,7 @@
+ # Wealthflow
+ 
++> [Wealthflow v2 direction](docs/wealthflow-v2/00-START-HERE.md) covers manual Bookkeeping, Planning and Flow. Earlier MVP scope, UI and task order below apply to the original planner. Preserve its calculation contracts and regression tests. The v2 brief describes planned work.
++
+ **Local-first app for desktop, Android and PWA.** Slices 0-5 implement accounts/income, actual paychecks, transfers, contribution/cashflow checks, investment estimates, accessible charts, isolated scenarios, and offline storage safeguards. The owner-approved Tauri 2 packaging extension adds native desktop/Android builds using the same app and engine. No bank links, trading, backend, or market feeds.
+ 
+ > Wealthflow is a simple, local-first savings confidence and accumulation planner. It answers: Am I saving enough? How much will I accumulate with my schedules? How much will I own in each automatically purchased investment?
+diff --git a/docs/01-PRODUCT-VISION.md b/docs/01-PRODUCT-VISION.md
+index 44b6980..c2f3656 100644
+--- a/docs/01-PRODUCT-VISION.md
++++ b/docs/01-PRODUCT-VISION.md
+@@ -1,5 +1,7 @@
+ # Wealthflow — Product Vision
+ 
++> [Wealthflow v2 direction](wealthflow-v2/00-START-HERE.md) covers manual Bookkeeping, Planning and Flow. Earlier MVP scope, UI and task order below apply to the original planner. Preserve its calculation contracts and regression tests. The v2 brief describes planned work.
++
+ **Status:** Product direction approved for personal-first MVP.  
+ **One-line promise:** Save with confidence. See your future.
+ 
+@@ -7,7 +9,7 @@
+ 
+ People often know their take-home pay and already have automated transfers and recurring stock/fund purchases. Yet they cannot easily answer whether those commitments are comfortable, how much money they will accumulate, or how many shares they could own over time. Conventional budgeting, bookkeeping, brokerage, and retirement-planning apps solve adjacent problems but bring unnecessary complexity.
+ 
+-## The only three questions Wealthflow must answer
++## The three questions Planning must answer
+ 
+ 1. **Am I saving enough?** Compare my scheduled savings and investments to *my* chosen contribution target, and show whether the schedule leaves a comfortable amount of money available.
+ 2. **How much will I accumulate?** Project cash contributions and balances across multiple destination accounts (savings, brokerage cash, 529, etc.) over selectable horizons.
+@@ -19,7 +21,7 @@ Users should finish a short session feeling informed and confident about startin
+ 
+ ## Product boundaries
+ 
+-- **Not a budgeting app, not Mint, not bookkeeping.** No categorizing transactions, tracking receipts, bank statement imports, or expense dashboards.
++- Manual Bookkeeping includes categories, tags and spending views. Keep receipt scanning, bank statement imports and budget envelopes outside this scope.
+ - **Not an investment/trading app.** No recommendations to buy or sell, trade execution, performance leaderboard, signals, or market predictions.
+ - **Not a full retirement planner.** No tax optimization, Monte Carlo engines, social security, or longevity modeling in MVP.
+ - **No account connection required.** User types plans and starting balances; the application works offline.
+diff --git a/docs/02-REQUIREMENTS.md b/docs/02-REQUIREMENTS.md
+index 1252653..8bbf904 100644
+--- a/docs/02-REQUIREMENTS.md
++++ b/docs/02-REQUIREMENTS.md
+@@ -1,5 +1,7 @@
+ # Product Requirements Document (MVP)
+ 
++> [Wealthflow v2 direction](wealthflow-v2/00-START-HERE.md) covers manual Bookkeeping, Planning and Flow. Earlier MVP scope, UI and task order below apply to the original planner. Preserve its calculation contracts and regression tests. The v2 brief describes planned work.
++
+ ## Actors and assumptions
+ 
+ One local user per installation. USD in MVP, but the design must not embed `$` in calculations. All amounts entered as take-home / after-tax unless explicitly labeled otherwise. No account authentication or cloud profile. User-entered balances are snapshots, not automatically reconciled.
+@@ -59,7 +61,7 @@ One local user per installation. USD in MVP, but the design must not embed `$` i
+ 
+ ## Explicit exclusions
+ 
+-Bank account syncing, Plaid, brokerage trading, stock screening, recommendations, purchase timing, tax reporting, expense categorization, bill tracking, budget envelopes, monetization, login/sync server, AI assistant, and predictive market prices.
++Bank account syncing, Plaid, brokerage trading, stock screening, recommendations, purchase timing, tax reporting, automated bill payment, budget envelopes, monetization, login/sync server, AI assistant, and predictive market prices.
+ 
+ ## Open design choices (defaults for prototype; don't treat as confirmed user preferences)
+ 
+diff --git a/docs/03-USER-STORIES-AND-UX.md b/docs/03-USER-STORIES-AND-UX.md
+index 686dead..86246c3 100644
+--- a/docs/03-USER-STORIES-AND-UX.md
++++ b/docs/03-USER-STORIES-AND-UX.md
+@@ -1,5 +1,7 @@
+ # User Stories and UX Specification
+ 
++> [Wealthflow v2 direction](wealthflow-v2/00-START-HERE.md) covers manual Bookkeeping, Planning and Flow. Earlier MVP scope, UI and task order below apply to the original planner. Preserve its calculation contracts and regression tests. The v2 brief describes planned work.
++
+ ## User stories, ordered by value
+ 
+ 1. As a semi-monthly earner, I can define a usual net paycheck and update the **actual** amount whenever I am paid, so the forecast reflects reality without losing the schedule.
+diff --git a/docs/04-ARCHITECTURE.md b/docs/04-ARCHITECTURE.md
+index eeb9bb7..fe1e6a8 100644
+--- a/docs/04-ARCHITECTURE.md
++++ b/docs/04-ARCHITECTURE.md
+@@ -1,5 +1,7 @@
+ # Architecture — Local-first Forecasting Utility
+ 
++> [Wealthflow v2 direction](wealthflow-v2/00-START-HERE.md) covers manual Bookkeeping, Planning and Flow. Earlier MVP scope, UI and task order below apply to the original planner. Preserve its calculation contracts and regression tests. The v2 brief describes planned work.
++
+ ## Technical direction
+ 
+ **Initial delivery:** installable/offline-capable responsive web app using React, TypeScript, Vite, and native SVG/table projection views. No server, API, authentication, or hosted dependency to *calculate* forecasts. A development web server is allowed during local work; a built PWA can be served as static files if users access it through a website. Offline installability requires correct service worker behavior and an appropriate secure origin when hosted.
+diff --git a/docs/05-DATA-MODEL.md b/docs/05-DATA-MODEL.md
+index 3ae036b..c770605 100644
+--- a/docs/05-DATA-MODEL.md
++++ b/docs/05-DATA-MODEL.md
+@@ -1,5 +1,7 @@
+ # Conceptual Data Model and Invariants
+ 
++> [Wealthflow v2 direction](wealthflow-v2/00-START-HERE.md) covers manual Bookkeeping, Planning and Flow. Earlier MVP scope, UI and task order below apply to the original planner. Preserve its calculation contracts and regression tests. The v2 brief describes planned work.
++
+ This is a contract, **not executable code**. Implementation may choose exact TypeScript types; preserve semantics and IDs.
+ 
+ ## Entities
+diff --git a/docs/08-ACCEPTANCE-TESTS.md b/docs/08-ACCEPTANCE-TESTS.md
+index 8b122ae..5ed5785 100644
+--- a/docs/08-ACCEPTANCE-TESTS.md
++++ b/docs/08-ACCEPTANCE-TESTS.md
+@@ -1,5 +1,7 @@
+ # Acceptance Scenarios (Given / When / Then)
+ 
++> [Wealthflow v2 direction](wealthflow-v2/00-START-HERE.md) covers manual Bookkeeping, Planning and Flow. Earlier MVP scope, UI and task order below apply to the original planner. Preserve its calculation contracts and regression tests. The v2 brief describes planned work.
++
+ These are durable product contracts. Build unit tests around them and add integration/UI tests where relevant. Dollar figures below are illustrative fixtures, **not** the user's personal finances.
+ 
+ ## A. Semimonthly income, actual override
+diff --git a/docs/09-IMPLEMENTATION-PLAN.md b/docs/09-IMPLEMENTATION-PLAN.md
+index 0b9ee56..9474b57 100644
+--- a/docs/09-IMPLEMENTATION-PLAN.md
++++ b/docs/09-IMPLEMENTATION-PLAN.md
+@@ -1,5 +1,7 @@
+ # Implementation Plan — Narrow Vertical Slices
+ 
++> [Wealthflow v2 direction](wealthflow-v2/00-START-HERE.md) covers manual Bookkeeping, Planning and Flow. Earlier MVP scope, UI and task order below apply to the original planner. Preserve its calculation contracts and regression tests. The v2 brief describes planned work.
++
+ Work in small, demonstrable increments. Do not generate a large app in one undifferentiated step. Before each slice: review product boundaries and relevant acceptance tests. After each slice: run checks, document decisions, show demo scenario, and list remaining gaps.
+ 
+ ## Slice 0 — Scaffold and test architecture

@@ -33,9 +33,9 @@ export function OfflineSupport(props: { busy: boolean; hasUnsavedWork: boolean; 
     <p className="offline-state">{import.meta.env.DEV
       ? 'Native development session. The Vite server must stay running; install a packaged build for offline use.'
       : 'Installed Wealthflow app. App assets are bundled for offline use.'}</p>
-    <p className="field-help">Your plan stays in this app's local storage. Packaged builds need no browser installation or online visit.
+    <p className="field-help">Your records and plan stay in this app's local storage. Packaged builds need no browser installation or online visit.
       Install updates through your original download source or store; save work and export a backup first.
-      Uninstalling, clearing app data, or losing the device can remove your plan. Browser and native installations do not share data; use a JSON backup to move it.</p>
+      Uninstalling, clearing app data, or losing the device can remove your saved data. Browser and native installations do not share data; use a JSON backup to move it.</p>
   </section>;
   return <WebOfflineSupport {...props} />;
 }
@@ -82,7 +82,7 @@ function WebOfflineSupport({ busy, hasUnsavedWork, enabled = import.meta.env.PRO
         if (worker.state === 'activated') safeReady();
         if (worker.state === 'redundant' && !current.active) {
           setStatus('error');
-          setError('Offline assets could not be installed. Stay online and reload to retry; saved plan data is unchanged.');
+          setError('Offline assets could not be installed. Stay online and reload to retry; saved data is unchanged.');
         }
       };
       worker.addEventListener('statechange', stateChanged);
@@ -120,7 +120,7 @@ function WebOfflineSupport({ busy, hasUnsavedWork, enabled = import.meta.env.PRO
       } catch {
         if (!cancelled) {
           setStatus('error');
-          setError('Could not prepare offline reopening. Make one online visit on HTTPS or localhost and reload. Saved plan data is unchanged.');
+          setError('Could not prepare offline reopening. Make one online visit on HTTPS or localhost and reload. Saved data is unchanged.');
         }
       }
     }
@@ -135,13 +135,13 @@ function WebOfflineSupport({ busy, hasUnsavedWork, enabled = import.meta.env.PRO
       await registration.update();
       setMessage('Update check requested. A new version will appear here when its assets are ready.');
     } catch {
-      setError('Could not check for updates. Reconnect and retry; the current offline app and plan are unchanged.');
+      setError('Could not check for updates. Reconnect and retry; the current offline app and saved data are unchanged.');
     } finally { setWorking(false); }
   }
 
   async function update() {
     if (!registration || hasUnsavedWork) {
-      setError('Finish plan editors and apply or discard scenario work before reloading.');
+      setError('Finish any ledger, tag, or plan drafts and apply or discard scenario work before reloading.');
       return;
     }
     setWorking(true); setError('');
@@ -149,7 +149,7 @@ function WebOfflineSupport({ busy, hasUnsavedWork, enabled = import.meta.env.PRO
       if (registration.waiting) await activate(registration.waiting);
       window.location.reload();
     } catch {
-      setError('Could not activate the update. This tab has not reloaded and saved plan data is unchanged.');
+      setError('Could not activate the update. This tab has not reloaded and saved data is unchanged.');
       setWorking(false);
     }
   }
@@ -174,9 +174,9 @@ function WebOfflineSupport({ busy, hasUnsavedWork, enabled = import.meta.env.PRO
       } else {
         const granted = await navigator.storage.persist();
         setMessage(granted ? 'Persistent storage granted. Browser cleanup or device loss can still remove data; keep a backup.'
-          : 'Persistent storage was not granted. Your plan still saves locally; keep a file backup.');
+          : 'Persistent storage was not granted. Your data still saves locally; keep a file backup.');
       }
-    } catch { setError('Could not request persistent storage. Keep a file backup; no plan data was changed.'); }
+    } catch { setError('Could not request persistent storage. Keep a file backup; no saved data was changed.'); }
     finally { setWorking(false); }
   }
 
@@ -195,13 +195,13 @@ function WebOfflineSupport({ busy, hasUnsavedWork, enabled = import.meta.env.PRO
         <button type="button" className="secondary" disabled={busy || working || !online} onClick={() => void checkUpdate()}>Check for app update</button>
         <button type="button" className="secondary" disabled={busy || working} onClick={() => void protectStorage()}>Request persistent storage</button>
       </div>
-      <p className="field-help">{installed ? 'Running as an installed app.' : 'Use the browser’s Install app or Add to Home Screen menu if no install button appears.'} Installation support varies by browser. Financial inputs stay in IndexedDB; only static app assets are cached. Uninstalling, clearing site data, or losing the device may remove your plan.</p>
+      <p className="field-help">{installed ? 'Running as an installed app.' : 'Use the browser’s Install app or Add to Home Screen menu if no install button appears.'} Installation support varies by browser. Financial inputs stay in IndexedDB; only static app assets are cached. Uninstalling, clearing site data, or losing the device may remove your saved data.</p>
     </>}
     {updateAvailable && <div className="update-notice">
       <p>A new app version is ready. Reload only when your work is finished.</p>
       <button type="button" ref={updateButton} disabled={busy || working || hasUnsavedWork}
         aria-describedby="update-help" onClick={() => setConfirming(true)}>Review app update</button>
-      <p id="update-help" className="field-help">{hasUnsavedWork ? 'Save or cancel plan editors and apply or discard scenario work first.' :
+      <p id="update-help" className="field-help">{hasUnsavedWork ? 'Finish any ledger, tag, or plan drafts and apply or discard scenario work first.' :
         'This tab reloads only after confirmation. Save work in other tabs first; they are not automatically reloaded.'}</p>
     </div>}
     {confirming && <div className="confirmation">

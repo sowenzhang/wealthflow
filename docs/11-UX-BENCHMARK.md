@@ -1,5 +1,7 @@
 # Wealthflow UX benchmark
 
+> Historical planner-only UX benchmark, kept for reference. The current direction is in [Wealthflow v2](wealthflow-v2/00-START-HERE.md); Bookkeeping visualizations (ranked category bars, calendar, annual net) are planned for milestone B2.
+
 ## Outcome and method
 
 Expert heuristic score: **28/40 before, 32/40 after**. Spiderloop's dashboard

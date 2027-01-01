@@ -1,6 +1,6 @@
 # AGENTS.md — Wealthflow Repository Agent Contract
 
-You are building **Wealthflow**, a narrow savings confidence and forecast utility for personal use first.
+Wealthflow supports independent manual Bookkeeping, savings Planning and an incremental Flow view. Read docs/wealthflow-v2/00-START-HERE.md and the numbered v2 specs first. The v2 scope and milestones supersede earlier product exclusions and UI assumptions. The existing planning math and privacy protections remain binding.
 
 ## Read in order
 
@@ -16,7 +16,7 @@ Read UX, privacy and decision log when relevant. Treat docs as authoritative, wi
 
 ## Nonnegotiable behavior
 
-- Solve only: saving sufficiency under user settings, accumulated destination balances, and estimated holdings from recurring purchases.
+- For Planning preserve: saving sufficiency under user settings, accumulated destination balances, and estimated holdings from recurring purchases.
 - Do not build a budgeting app, investment adviser, brokerage connector, trading assistant, or account-sync platform.
 - MVP entirely local; no backend, authentication, analytics, financial data upload, or required market feeds.
 - Recurrences are calendar/date deterministic; money postings precise; transfers conserved; brokerage purchases not double-counted.
@@ -25,7 +25,7 @@ Read UX, privacy and decision log when relevant. Treat docs as authoritative, wi
 
 ## Workflow
 
-- Implement only the requested vertical slice from `docs/09-IMPLEMENTATION-PLAN.md`.
+- For B-series work follow docs/wealthflow-v2/05-DELIVERY.md and 06-TESTS.md in that directory. For legacy Planning work implement only the requested vertical slice from `docs/09-IMPLEMENTATION-PLAN.md`.
 - Begin with a compact plan; inspect existing code before changing it; keep project structure small.
 - Write domain tests for recurrence, balances, and saving-rate invariants before elaborate visualization.
 - Use named, synthetic test amounts only; never embed personal financial details.
@@ -35,4 +35,4 @@ Read UX, privacy and decision log when relevant. Treat docs as authoritative, wi
 
 ## First task
 
-When given an open-ended ‘build Wealthflow’ command, start with **Slice 0** and stop after validation rather than implementing the entire backlog in one pass.
+When given an open-ended ‘build Wealthflow’ command, start with **B1** unless already completed and stop after validation rather than implementing the entire backlog in one pass.

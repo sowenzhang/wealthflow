@@ -1,18 +1,22 @@
 # Wealthflow
 
-**Local-first app for desktop, Android and PWA.** Slices 0-5 implement accounts/income, actual paychecks, transfers, contribution/cashflow checks, investment estimates, accessible charts, isolated scenarios, and offline storage safeguards. The owner-approved Tauri 2 packaging extension adds native desktop/Android builds using the same app and engine. No bank links, trading, backend, or market feeds.
+Wealthflow is a local-first household bookkeeping and planning app. The current
+product direction and milestone order live in
+[docs/wealthflow-v2](docs/wealthflow-v2/00-START-HERE.md). B1 adds an account-free
+Bookkeeping workspace alongside the existing Planning workspace. Flow and later
+milestones are not presented as shipped features. Existing Planning calculations
+and their regression tests remain in scope for compatibility.
 
-> Wealthflow is a simple, local-first savings confidence and accumulation planner. It answers: Am I saving enough? How much will I accumulate with my schedules? How much will I own in each automatically purchased investment?
+The app runs as a browser PWA and retains its existing Tauri desktop/Android
+targets. It has no bank links, backend, analytics or required market feeds.
 
 ## Read first
 
-1. `docs/01-PRODUCT-VISION.md` — product boundaries.
-2. `docs/02-REQUIREMENTS.md` — MVP scope and out-of-scope.
-3. `docs/06-SCHEDULES-AND-CALCULATIONS.md` — authoritative recurrence/accounting math.
-4. `docs/08-ACCEPTANCE-TESTS.md` — examples the coding agent must pass.
-5. `docs/09-IMPLEMENTATION-PLAN.md` — incremental implementation order.
-
-Remaining docs define UX, architecture, data model, privacy and decision status.
+1. `docs/wealthflow-v2/00-START-HERE.md` through `06-TESTS.md` — current product,
+   interface, storage, calculation boundaries, delivery and verification.
+2. `docs/06-SCHEDULES-AND-CALCULATIONS.md` — authoritative existing Planning
+   recurrence and accounting math.
+3. `docs/10-DECISION-LOG.md` — confirmed scope changes and implementation decisions.
 
 ## Run locally
 
@@ -45,13 +49,23 @@ Smoke tests build the production app, then verify offline reload/save/backup, mu
 
 ## Backup and restore
 
-Open **Backup & settings**, then choose **Export JSON backup**. Plan name/start date and forecast assumptions are under **Plan details & confidence settings**. Export includes only the saved baseline, not unsaved drafts. The file is human-readable and unencrypted; treat it as private financial information.
+Open the dedicated **Backup & settings** page from either workspace. Use
+**Settings section** to choose Ledger & combined backups or Planning settings
+and backups. Leaving the page returns to your workspace without discarding
+unfinished edits. The ledger section exports either **Export ledger
+JSON** or **Export combined JSON**. Import accepts legacy version 1 plan-only
+backups and version 2 backups with explicit Planning and/or Ledger sections.
+Review the listed sections and counts, export current data first if desired,
+then explicitly choose **Replace listed data**. Import replaces only sections
+present in the file; it never merges. An empty ledger section warns that it
+will delete current ledger records. Cancelled, invalid or failed restores leave
+saved data unchanged.
 
-To restore, choose a Wealthflow JSON file (up to 5 MB), review its name, start date, account and schedule counts, and explicitly confirm **Replace plan with backup**. Import replaces rather than merges, including unsaved drafts after confirmation. Cancelled, invalid, incompatible-version, or failed imports preserve saved data. The format records schema, backup and calculation versions. `forecast-1` and compatible `income-1`/`scaffold-1` inputs are supported; unknown versions are rejected, not silently migrated.
-
-Normal saves compare the persisted baseline with the version this tab loaded. A newer save from another tab blocks stale overwrite and asks you to reload. Explicit import/reset are separate atomic replacement operations, not ordinary saves.
-
-**Reset local plan** requires confirmation by typing `RESET`. Export first: reset removes saved plan inputs and this tab's drafts, but does not delete downloaded backups or app-shell caches. A failed reset leaves saved inputs intact. Other tabs must reload before saving.
+Backups are plain, unencrypted JSON with private household records. Keep a
+separate protected copy and verify it before relying on it. Ledger and Planning
+data remain local to this browser profile or native app profile; they do not
+sync across devices or installations. Planning settings and plan-only JSON
+backup controls are under **Planning settings & backups** on the same page.
 
 ## Use the Plan workspace
 
@@ -88,7 +102,12 @@ Data stays in IndexedDB in this browser profile and origin. Browser cleanup, dev
 
 **Offline strategy:** the production worker caches only first-party static HTML/JS/CSS/icons/manifest, not inputs, results, backups or API responses. Financial state remains in IndexedDB. New versions wait for **Review app update** and confirmation; work-in-progress and unapplied scenarios block reload. Other tabs are not automatically reloaded. Save their work before updating. Cache eviction/site cleanup/device loss can still remove data or offline assets; installation is not a backup.
 
-**Version/migration policy:** current IndexedDB structure and plan schema are version 1. All supported prior backups contain valid schema-1 inputs and are explicitly validated; no fictional migration is needed. Unknown plan/backup/calculation/database versions are refused without erasure. Future migrations must define and test an explicit transformation, preserve originals on failure, and require a backup/replacement preview where appropriate.
+**Version/migration policy:** IndexedDB version 2 adds ledger stores and
+preserves the existing version 1 Planning store. A fresh install starts in
+Bookkeeping; an upgraded profile with a saved legacy plan is directed to
+Planning once. Version 1 plan-only backups remain supported alongside version 2
+sectioned backups. Unknown or invalid versions are rejected without erasing
+saved data. Future migrations must be explicit, tested and non-destructive.
 
 ## Intended launch approach
 
@@ -175,10 +194,13 @@ node .\node_modules\@tauri-apps\cli\tauri.js icon .\public\pwa-512x512.png
 
 `Spendable → Brokerage $200` is **one new saving allocation**. `Brokerage cash → SWPPX purchase $50` is **not a second saving allocation**. The purchase changes cash to shares within the brokerage account. The app must never show inflated saving rates or wealth from double counting.
 
-## MVP scope completed
+## Delivery status
 
-The documented MVP slices are complete. Use the app with synthetic or manually entered plans and keep backups before expanding scope. Native packaging is an owner-approved post-MVP extension; live market feeds,
-multi-device sync, dividends/taxes and monetization remain intentionally excluded. Automated browser/accessibility checks do not replace device-specific installation or assistive-technology testing.
+B1 delivers the first account-free ledger and keeps Planning available. Continue
+with the next milestone in `docs/wealthflow-v2/05-DELIVERY.md`; do not treat
+future Flow, forecast or review features in that brief as implemented. Automated
+browser/accessibility checks do not replace device-specific installation or
+assistive-technology testing.
 
 ## GitHub Copilot CLI — native entry points
 

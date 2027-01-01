@@ -9,6 +9,7 @@ test('offline reload, local saves and backup round trip keep financial data on-d
   const requests: string[] = [];
   page.on('request', (request) => requests.push(request.url()));
   await page.goto('/');
+  await page.getByRole('button', { name: 'Planning', exact: true }).click();
   const manifestResponse = await page.request.get('manifest.webmanifest');
   expect(manifestResponse.ok()).toBe(true);
   const manifest = await manifestResponse.json();
@@ -28,11 +29,12 @@ test('offline reload, local saves and backup round trip keep financial data on-d
   await page.getByRole('button', { name: 'Backup & settings' }).click();
   await expect(page.getByText(/Offline reopening ready in this browser/)).toBeVisible();
   const text = serializeBackup(syntheticPlan(), '2028-02-01T00:00:00.000Z');
-  await page.getByLabel('Import a Wealthflow backup').setInputFiles({
+  await page.getByLabel('Import plan JSON').setInputFiles({
     name: 'synthetic.json', mimeType: 'application/json', buffer: Buffer.from(text),
   });
   await page.getByRole('button', { name: 'Replace plan with backup' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Backup restored' })).toBeVisible();
+  await page.getByRole('button', { name: 'Back to Planning' }).click();
   const results = page.getByRole('complementary', { name: 'Forecast results' });
   const before = await results.locator('dt').filter({ hasText: 'Destination balances at end' })
     .evaluate((element) => element.nextElementSibling?.textContent);
@@ -48,18 +50,18 @@ test('offline reload, local saves and backup round trip keep financial data on-d
   await page.getByRole('button', { name: 'Save plan settings' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Plan settings saved' })).toBeVisible();
   const downloading = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export JSON backup' }).click();
+  await page.getByRole('button', { name: 'Export plan JSON' }).click();
   const download = await downloading;
   const file = await download.path();
   if (!file) throw new Error('The synthetic backup was not downloaded.');
   const exported = JSON.parse(await readFile(file, 'utf8'));
   expect(exported.plan.displayName).toBe('Synthetic offline edit');
   expect(exported.plan.accounts[1].startingHoldings[0].units).toBe('1.123456789012');
-  await page.getByLabel('Import a Wealthflow backup').setInputFiles({
+  await page.getByLabel('Import plan JSON').setInputFiles({
     name: 'invalid.json', mimeType: 'application/json', buffer: Buffer.from('{}'),
   });
   await expect(page.getByRole('alert')).toContainText('not a supported Wealthflow backup');
-  await page.getByLabel('Import a Wealthflow backup').setInputFiles(file);
+  await page.getByLabel('Import plan JSON').setInputFiles(file);
   await page.getByRole('button', { name: 'Replace plan with backup' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Backup restored' })).toBeVisible();
   await page.reload();
@@ -83,10 +85,12 @@ test('offline reload, local saves and backup round trip keep financial data on-d
 
 test('a stale second tab cannot overwrite a newer saved plan', async ({ page, context }) => {
   await page.goto('/');
+  await page.getByRole('button', { name: 'Planning', exact: true }).click();
   await page.getByRole('button', { name: 'Backup & settings' }).click();
   await page.getByText('Plan details & confidence settings').click();
   const second = await context.newPage();
   await second.goto('/');
+  await second.getByRole('button', { name: 'Planning', exact: true }).click();
   await second.getByRole('button', { name: 'Backup & settings' }).click();
   await second.getByText('Plan details & confidence settings').click();
   await page.getByLabel('Plan name', { exact: true }).fill('Synthetic first-tab save');
@@ -107,6 +111,7 @@ test('app updates wait for confirmation and do not reload another tab with a dra
   const original = await readFile(workerPath, 'utf8');
   try {
     await page.goto('/');
+    await page.getByRole('button', { name: 'Planning', exact: true }).click();
     await page.getByRole('button', { name: 'Backup & settings' }).click();
     await expect(page.getByText(/Offline reopening ready in this browser/)).toBeVisible();
     await page.reload();
@@ -119,6 +124,7 @@ test('app updates wait for confirmation and do not reload another tab with a dra
     await expect(page.getByRole('button', { name: 'Review app update' })).toBeDisabled();
     const second = await context.newPage();
     await second.goto('/');
+    await second.getByRole('button', { name: 'Planning', exact: true }).click();
     await second.getByRole('button', { name: 'Backup & settings' }).click();
     await expect(second.getByRole('button', { name: 'Review app update' })).toBeEnabled();
     await second.getByRole('button', { name: 'Review app update' }).click();
@@ -132,13 +138,15 @@ test('app updates wait for confirmation and do not reload another tab with a dra
 
 test('critical desktop and mobile workspace controls meet automated accessibility checks', async ({ page }) => {
   await page.goto('/');
+  await page.getByRole('button', { name: 'Planning', exact: true }).click();
   await page.getByRole('button', { name: 'Backup & settings' }).click();
   const text = serializeBackup(syntheticPlan(), '2028-02-01T00:00:00.000Z');
-  await page.getByLabel('Import a Wealthflow backup').setInputFiles({
+  await page.getByLabel('Import plan JSON').setInputFiles({
     name: 'synthetic.json', mimeType: 'application/json', buffer: Buffer.from(text),
   });
   await page.getByRole('button', { name: 'Replace plan with backup' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Backup restored' })).toBeVisible();
+  await page.getByRole('button', { name: 'Back to Planning' }).click();
   await page.setViewportSize({ width: 360, height: 800 });
   const mobile = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
   expect(mobile.violations).toEqual([]);

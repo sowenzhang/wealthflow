@@ -1,5 +1,7 @@
 # Product Requirements Document (MVP)
 
+> [Wealthflow v2 direction](wealthflow-v2/00-START-HERE.md) covers manual Bookkeeping, Planning and Flow. Earlier MVP scope, UI and task order below apply to the original planner. Preserve its calculation contracts and regression tests. The v2 brief describes planned work.
+
 ## Actors and assumptions
 
 One local user per installation. USD in MVP, but the design must not embed `$` in calculations. All amounts entered as take-home / after-tax unless explicitly labeled otherwise. No account authentication or cloud profile. User-entered balances are snapshots, not automatically reconciled.
@@ -59,7 +61,7 @@ One local user per installation. USD in MVP, but the design must not embed `$` i
 
 ## Explicit exclusions
 
-Bank account syncing, Plaid, brokerage trading, stock screening, recommendations, purchase timing, tax reporting, expense categorization, bill tracking, budget envelopes, monetization, login/sync server, AI assistant, and predictive market prices.
+Bank account syncing, Plaid, brokerage trading, stock screening, recommendations, purchase timing, tax reporting, automated bill payment, budget envelopes, monetization, login/sync server, AI assistant, and predictive market prices.
 
 ## Open design choices (defaults for prototype; don't treat as confirmed user preferences)
 

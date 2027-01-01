@@ -100,13 +100,13 @@ describe('native packaging boundary', () => {
     render(<App repository={repository} today="2028-02-01" />);
     await openSettings(user, false);
     vi.mocked(open).mockResolvedValue('content://synthetic-provider/backup.json');
-    await user.click(screen.getByRole('button', { name: 'Import a Wealthflow backup' }));
+    await user.click(screen.getByRole('button', { name: 'Import plan JSON' }));
     expect(await screen.findByRole('heading', { name: 'Replace your current plan?' })).toHaveFocus();
     expect(await repository.load()).toEqual(baseline);
     await user.click(screen.getByRole('button', { name: 'Cancel import' }));
-    expect(screen.getByRole('button', { name: 'Import a Wealthflow backup' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Import plan JSON' })).toHaveFocus();
     vi.mocked(readTextFile).mockResolvedValue('invalid synthetic backup');
-    await user.click(screen.getByRole('button', { name: 'Import a Wealthflow backup' }));
+    await user.click(screen.getByRole('button', { name: 'Import plan JSON' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Your current plan has not changed');
     expect(await repository.load()).toEqual(baseline);
   });
@@ -119,13 +119,13 @@ describe('native packaging boundary', () => {
     render(<App repository={repository} today="2028-02-01" />);
     await openSettings(user, false);
     vi.mocked(open).mockResolvedValue('content://synthetic-provider/backup.json');
-    await user.click(screen.getByRole('button', { name: 'Import a Wealthflow backup' }));
+    await user.click(screen.getByRole('button', { name: 'Import plan JSON' }));
     await screen.findByRole('heading', { name: 'Replace your current plan?' });
     expect(await repository.load()).toEqual(baseline);
     await user.click(screen.getByRole('button', { name: 'Replace plan with backup' }));
     expect(await screen.findByRole('status')).toHaveTextContent('Backup restored and saved on this device');
     expect(await repository.load()).toEqual(syntheticPlan());
-    expect(screen.getByRole('button', { name: 'Import a Wealthflow backup' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Import plan JSON' })).toHaveFocus();
   });
 
   it('reports cancelled exports and native write failures without changing saved inputs', async () => {
@@ -134,11 +134,11 @@ describe('native packaging boundary', () => {
     await repository.save(syntheticPlan());
     render(<App repository={repository} today="2028-02-01" />);
     await openSettings(user, false);
-    await user.click(screen.getByRole('button', { name: 'Export JSON backup' }));
+    await user.click(screen.getByRole('button', { name: 'Export plan JSON' }));
     expect(await screen.findByRole('status')).toHaveTextContent('Export cancelled');
     vi.mocked(save).mockResolvedValue('content://synthetic-provider/backup.json');
     vi.mocked(writeTextFile).mockRejectedValue(new Error('Synthetic permission denial'));
-    await user.click(screen.getByRole('button', { name: 'Export JSON backup' }));
+    await user.click(screen.getByRole('button', { name: 'Export plan JSON' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not export this plan');
     expect(await repository.load()).toEqual(syntheticPlan());
   });

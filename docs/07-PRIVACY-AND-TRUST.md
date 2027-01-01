@@ -2,6 +2,8 @@
 
 ## Privacy stance
 
+> Under [Wealthflow v2](wealthflow-v2/00-START-HERE.md), these protections apply equally to Bookkeeping ledger data (transactions, categories, tags and notes): local only, never transmitted, and exported only in user-initiated JSON backups.
+
 Wealthflow starts as a **single-user local-first utility**, not a financial account aggregator. Default network traffic must not contain entered paychecks, balances, holdings, schedules, goals, or computed results. Do not implement analytics, advertising, cloud storage, user accounts, social login, or automatic financial data fetches in the MVP.
 
 ## Required protections

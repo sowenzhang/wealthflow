@@ -9,9 +9,13 @@ export async function openSection(user: ReturnType<typeof userEvent.setup>, name
 }
 
 export async function openSettings(user: ReturnType<typeof userEvent.setup>, showFields = true) {
-  await user.click(screen.getByRole('button', { name: 'Backup & settings' }));
+  const trigger = screen.getByRole('button', { name: 'Backup & settings' });
+  await waitFor(() => expect(trigger).toBeEnabled());
+  await user.click(trigger);
+  await screen.findByRole('heading', { name: 'Backup & settings' });
   if (showFields) {
     const summary = await screen.findByText('Plan details & confidence settings', { selector: 'summary' });
+    expect(summary).toBeVisible();
     if (!summary.closest('details')?.open) await user.click(summary);
   }
 }

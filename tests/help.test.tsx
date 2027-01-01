@@ -28,16 +28,16 @@ describe('Wealthflow help page', () => {
     const help = screen.getByRole('article', { name: 'A guide to Wealthflow' });
     expect(within(help).getByRole('heading', { level: 1 })).toHaveFocus();
     for (const name of ['What Wealthflow is', 'What it is not', 'How to use it',
-      'Read forecasts as estimates, not promises', 'Your plan stays local. Keep a backup.']) {
+      'Read forecasts as estimates, not promises', 'Your data stays local. Keep a backup.']) {
       expect(within(help).getByRole('heading', { name, level: 2 })).toBeVisible();
     }
     expect(within(help).getByText(/not safe to spend/)).toBeVisible();
     expect(within(help).getByText(/does not sync accounts/)).toBeVisible();
     expect(within(help).getByText(/manual asset prices stay fixed/)).toBeVisible();
-    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Backup & settings' })).not.toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Workspaces' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Backup & settings' })).toBeVisible();
     await user.tab();
-    expect(within(help).getAllByRole('button', { name: 'Back to your plan' })[1]).toHaveFocus();
+    expect(within(help).getAllByRole('button', { name: 'Back to your workspace' })[1]).toHaveFocus();
     await user.keyboard('{Enter}');
     expect(screen.queryByRole('article')).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
@@ -54,7 +54,7 @@ describe('Wealthflow help page', () => {
     await user.type(screen.getByLabelText('Account name'), 'Synthetic help draft');
     await user.click(screen.getByRole('button', { name: 'Help about Wealthflow' }));
     expect(screen.queryByLabelText('Account name')).not.toBeVisible();
-    await user.click(screen.getAllByRole('button', { name: 'Back to your plan' })[0]);
+    await user.click(screen.getAllByRole('button', { name: 'Back to your workspace' })[0]);
     expect(screen.getByRole('tab', { name: 'Accounts' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByLabelText('Account name')).toHaveValue('Synthetic help draft');
     expect(screen.getByText('draft kept')).toBeVisible();
@@ -69,7 +69,7 @@ describe('Wealthflow help page', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await user.keyboard('{Escape}');
     expect(screen.getByRole('article')).toBeVisible();
-    await user.click(screen.getAllByRole('button', { name: 'Back to your plan' })[0]);
+    await user.click(screen.getAllByRole('button', { name: 'Back to your workspace' })[0]);
     expect(screen.getByRole('dialog', { name: 'Add your take-home pay' })).toBeVisible();
     expect(screen.getByRole('tab', { name: 'Income' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('button', { name: 'Help about Wealthflow' })).toHaveFocus();

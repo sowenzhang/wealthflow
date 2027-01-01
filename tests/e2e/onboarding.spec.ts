@@ -5,6 +5,7 @@ for (const width of [1280, 360]) {
   test(`first-run guide stays usable and positioned at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 800 });
     await page.goto('/');
+    await page.getByRole('button', { name: 'Planning', exact: true }).click();
     const guide = page.getByRole('dialog');
     await expect(guide).toBeVisible();
     await expect(page.getByText('Step 1 of 3: Set up accounts')).toBeVisible();

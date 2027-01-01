@@ -1,5 +1,7 @@
 # Conceptual Data Model and Invariants
 
+> [Wealthflow v2 direction](wealthflow-v2/00-START-HERE.md) covers manual Bookkeeping, Planning and Flow. Earlier MVP scope, UI and task order below apply to the original planner. Preserve its calculation contracts and regression tests. The v2 brief describes planned work.
+
 This is a contract, **not executable code**. Implementation may choose exact TypeScript types; preserve semantics and IDs.
 
 ## Entities
