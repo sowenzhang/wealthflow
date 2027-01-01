@@ -19,7 +19,7 @@ describe('chart-adjacent exploration controls', () => {
   it('saves a selected horizon without changing other assumptions or losing an income draft', async () => {
     const user = userEvent.setup();
     const { baseline, repository } = await setup();
-    await openSection(user, 'Income');
+    await openSection(user, 'Income Sources');
     await user.click(screen.getByRole('button', { name: 'Add income' }));
     await user.type(screen.getByLabelText('Income name'), 'Synthetic retained draft');
     await user.selectOptions(screen.getByLabelText('Projection horizon'), '3');
@@ -29,7 +29,7 @@ describe('chart-adjacent exploration controls', () => {
     expect(screen.getByLabelText('Income name')).toHaveValue('Synthetic retained draft');
     await openSection(user, 'Projection');
     expect(screen.getByText('Feb 1, 2028 to Apr 30, 2028')).toBeInTheDocument();
-    await openSection(user, 'Income');
+    await openSection(user, 'Income Sources');
     expect(screen.getByLabelText('Income name')).toHaveValue('Synthetic retained draft');
     await openSettings(user);
     expect(screen.getByLabelText('Forecast length')).toHaveValue('3');

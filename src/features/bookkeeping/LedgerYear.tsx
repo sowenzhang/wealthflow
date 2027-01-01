@@ -37,8 +37,8 @@ export function LedgerYear({ ledger, year, today, onOpenMonth }: {
     <h2 id="year-title">{year} recorded and projected net</h2>
     <p className="year-total"><strong>{formatSigned(annualNet)}</strong> across {recorded.length} {recorded.length === 1 ? 'month' : 'months'} with records.
       {unconfirmed > 0 && ` ${unconfirmed} ${unconfirmed === 1 ? 'month has' : 'months have'} unconfirmed income.`}</p>
-    <p className="field-help">Recorded net is income minus expenses after refunds. Transfers are left out. It is not a bank balance. Projected net appears for months with Outlook inputs: <em>complete</em> when income, bills and remaining everyday spending are all confirmed, otherwise <em>partial</em>.</p>
-    {projectionFailed && <p className="error" role="alert">Projected net could not be added up safely for {year}. Check Outlook for an amount typed by mistake; recorded totals are unaffected.</p>}
+    <p className="field-help">Recorded net is income minus expenses after refunds. Transfers are left out. It is not a bank balance. Projected net appears for months with Monthly Forecast inputs: <em>complete</em> when income, bills and remaining everyday spending are all confirmed, otherwise <em>partial</em>.</p>
+    {projectionFailed && <p className="error" role="alert">Projected net could not be added up safely for {year}. Check Monthly Forecast for an amount typed by mistake; recorded totals are unaffected.</p>}
     <div className={`year-bars${hasNegative ? '' : ' no-negative'}`} aria-hidden="true">
       {months.map((month, index) => {
         const height = `${Math.round(Math.abs(month.recordedNetCents) / largest * 100)}%`;

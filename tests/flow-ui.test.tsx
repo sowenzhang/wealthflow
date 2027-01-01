@@ -84,8 +84,8 @@ describe('wealth flow (B4)', () => {
     render(<App repository={planStore().repository} ledgerRepository={await ledgerWith([])} initialWorkspace="flow" today="2027-01-31" />);
     await user.click(await screen.findByRole('button', { name: 'Planned' }));
     expect(await screen.findByText(/No saved plan yet/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Open Planning' }));
-    expect(await screen.findByRole('heading', { name: 'Your plan' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Open Savings Plan' }));
+    expect(await screen.findByRole('heading', { name: 'Your savings plan' })).toBeVisible();
   });
 
   it('shows only new saving from spendable money in the planned flow', async () => {
@@ -119,7 +119,7 @@ describe('wealth flow (B4)', () => {
       ['2026-12-09', 'expense', '150.00', 'Dining'],
     ]);
     render(<App repository={store.repository} ledgerRepository={ledger} initialWorkspace="flow" today="2027-01-15" />);
-    await user.click(await screen.findByText('Estimate an essential reserve for Planning (optional)'));
+    await user.click(await screen.findByText('Estimate an essential reserve for Savings Plan (optional)'));
     await user.click(screen.getByRole('checkbox', { name: /November 2026/ }));
     await user.click(screen.getByRole('checkbox', { name: /December 2026/ }));
     await user.click(screen.getByRole('checkbox', { name: 'Housing' }));
@@ -128,17 +128,17 @@ describe('wealth flow (B4)', () => {
     expect(await screen.findByRole('heading', { name: 'Estimate: $2,200.00 a month' })).toBeInTheDocument();
     expect(screen.getByText(/Excluded: Dining \+?\$150\.00/)).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Review copy to Planning' }));
+    await user.click(screen.getByRole('button', { name: 'Review copy to Savings Plan' }));
     expect(screen.getByRole('heading', { name: 'Review reserve change' })).toHaveFocus();
     expect(store.repository.save).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: 'Copy to Planning' }));
+    await user.click(screen.getByRole('button', { name: 'Copy to Savings Plan' }));
     await waitFor(() => expect(store.current()?.settings).toMatchObject({ monthlyEssentialReserveCents: 220000, reserveDay: 1 }));
     expect(store.current()?.incomeSchedules).toEqual(plan.incomeSchedules);
 
     await user.click(await screen.findByRole('button', { name: 'Undo reserve change' }));
     await waitFor(() => expect(store.current()?.settings.monthlyEssentialReserveCents).toBeUndefined());
     expect(store.current()?.settings.reserveDay).toBeUndefined();
-    expect(screen.getByText(/Planning has no essential reserve again/)).toBeInTheDocument();
+    expect(screen.getByText(/Savings Plan has no essential reserve again/)).toBeInTheDocument();
   });
 
   it('refuses to copy when the saved reserve changed after review', async () => {
@@ -147,13 +147,13 @@ describe('wealth flow (B4)', () => {
     const store = planStore({ ...syntheticPlan(), settings: { ...settings, monthlyEssentialReserveCents: undefined, reserveDay: undefined } });
     const ledger = await ledgerWith([['2026-12-03', 'expense', '1800.00', 'Housing']]);
     render(<App repository={store.repository} ledgerRepository={ledger} initialWorkspace="flow" today="2027-01-15" />);
-    await user.click(await screen.findByText('Estimate an essential reserve for Planning (optional)'));
+    await user.click(await screen.findByText('Estimate an essential reserve for Savings Plan (optional)'));
     await user.click(screen.getByRole('checkbox', { name: /December 2026/ }));
     await user.click(screen.getByRole('checkbox', { name: 'Housing' }));
-    await user.click(screen.getByRole('button', { name: 'Review copy to Planning' }));
+    await user.click(screen.getByRole('button', { name: 'Review copy to Savings Plan' }));
     await store.repository.save({ ...store.current()!, settings: { ...settings, monthlyEssentialReserveCents: 100, reserveDay: 2 } });
     vi.mocked(store.repository.save).mockClear();
-    await user.click(screen.getByRole('button', { name: 'Copy to Planning' }));
+    await user.click(screen.getByRole('button', { name: 'Copy to Savings Plan' }));
     expect(await screen.findByText(/reserve changed since this was reviewed/)).toBeInTheDocument();
     expect(store.repository.save).not.toHaveBeenCalled();
   });
@@ -164,11 +164,11 @@ describe('wealth flow (B4)', () => {
     const store = planStore({ ...syntheticPlan(), settings: { ...settings, monthlyEssentialReserveCents: undefined, reserveDay: undefined } });
     const ledger = await ledgerWith([['2026-12-03', 'expense', '1800.00', 'Housing']]);
     render(<App repository={store.repository} ledgerRepository={ledger} initialWorkspace="flow" today="2027-01-15" />);
-    await user.click(await screen.findByText('Estimate an essential reserve for Planning (optional)'));
+    await user.click(await screen.findByText('Estimate an essential reserve for Savings Plan (optional)'));
     await user.click(screen.getByRole('checkbox', { name: /December 2026/ }));
     await user.click(screen.getByRole('checkbox', { name: 'Housing' }));
-    await user.click(screen.getByRole('button', { name: 'Review copy to Planning' }));
-    await user.click(screen.getByRole('button', { name: 'Copy to Planning' }));
+    await user.click(screen.getByRole('button', { name: 'Review copy to Savings Plan' }));
+    await user.click(screen.getByRole('button', { name: 'Copy to Savings Plan' }));
     await waitFor(() => expect(store.current()?.settings.monthlyEssentialReserveCents).toBe(180000));
     const replacement = { ...store.current()!, planId: 'replacement-plan' };
     await store.repository.replace(replacement);

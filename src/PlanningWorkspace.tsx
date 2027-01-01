@@ -12,7 +12,7 @@ import { Settings } from './features/Settings';
 import { Scenarios } from './features/Scenarios';
 import { SetupGuide } from './features/SetupGuide';
 import { formatDate, horizonLabel, projectionHorizons, saveError } from './features/shared';
-import { MAX_BACKUP_BYTES, parseBackup, restoreBackup, serializeBackup } from './storage/backup';
+import { parseBackup, restoreBackup, serializeBackup } from './storage/backup';
 import { StorageError, type PlanRepository } from './storage/repository';
 import { isTauri } from '@tauri-apps/api/core';
 import { exportBackupFile, selectNativeBackup } from './platform/backupFiles';
@@ -24,13 +24,6 @@ const PLAN_SECTIONS = ['displayName', 'accounts', 'incomeSchedules', 'transferSc
 function changedSections(before: Plan | undefined, after: Plan) {
   const changed = PLAN_SECTIONS.filter((key) => JSON.stringify(before?.[key]) !== JSON.stringify(after[key]));
   return changed.length ? changed.join(', ') : 'none';
-}
-
-/** Names the user typed in the plan, so they never appear in a logged message. */
-function planTerms(plan: Plan) {
-  return [plan.displayName, ...plan.accounts.map((account) => account.name),
-    ...[...plan.incomeSchedules, ...plan.transferSchedules, ...plan.purchaseSchedules].flatMap((schedule) => schedule.label ? [schedule.label] : []),
-    ...plan.assetReferences.flatMap((asset) => [asset.name, asset.identifier])];
 }
 
 type Section = 'accounts' | 'income' | 'transfers' | 'purchases';
@@ -53,6 +46,7 @@ export function PlanningWorkspace({
   onUnsavedWorkChange,
   onReadyChange,
   onBusyChange,
+  onBackup,
 }: {
   repository: PlanRepository;
   today?: string;
@@ -60,6 +54,7 @@ export function PlanningWorkspace({
   onUnsavedWorkChange?: (hasUnsavedWork: boolean) => void;
   onReadyChange?: (ready: boolean) => void;
   onBusyChange?: (busy: boolean) => void;
+  onBackup?: (scope: 'plan', result: 'saved' | 'download' | 'cancelled') => void;
 }) {
   const [initialPlan] = useState(() => createEmptyPlan(today, crypto.randomUUID()));
   const [plan, setPlan] = useState<Plan>();
@@ -124,8 +119,6 @@ export function PlanningWorkspace({
     void load();
     return () => { cancelled = true; };
   }, [repository, initialPlan, activity]);
-  useEffect(() => { if (plan) activity.setPrivateTerms('plan', planTerms(plan)); }, [activity, plan]);
-
   useEffect(() => { if (pending) previewHeading.current?.focus(); }, [pending]);
   useEffect(() => {
     if (restoreFileFocus.current && !pending && !busy) {
@@ -224,13 +217,14 @@ export function PlanningWorkspace({
     try {
       const text = serializeBackup(plan, new Date().toISOString());
       const result = await exportBackupFile(text, `wealthflow-${plan.asOfDate}.json`);
+      onBackup?.('plan', result);
       activity.action('plan.export', { result });
       setStatus(result === 'saved' ? 'Backup saved to your selected file. Keep it private.' :
         result === 'cancelled' ? 'Export cancelled. Your saved plan has not changed.' :
           'Backup download requested. Check your downloads and keep the file private.');
     } catch (cause) {
       activity.failure('plan.export', cause);
-      setError('Could not export this plan. Check file access and that the plan is valid and smaller than 5 MB. Your saved plan has not changed.');
+      setError('Could not export this plan. Check file access, available memory and that the plan is valid. Your saved plan has not changed.');
     } finally { setBusy(false); }
   }
 
@@ -247,7 +241,7 @@ export function PlanningWorkspace({
       activity.action('plan.inspect');
     } catch (cause) {
       activity.failure('plan.inspect', cause);
-      setError('Could not read this backup. Choose a valid Wealthflow JSON file smaller than 5 MB and check file access. Your current plan has not changed.');
+      setError('Could not read this backup. Choose a valid Wealthflow JSON file and check file access and available memory. Your current plan has not changed.');
     } finally { setBusy(false); }
   }
 
@@ -258,7 +252,6 @@ export function PlanningWorkspace({
     setStatus('');
     setBusy(true);
     try {
-      if (file.size > MAX_BACKUP_BYTES) throw new Error('Choose a Wealthflow JSON backup smaller than 5 MB.');
       const text = await file.text();
       setPending({ text, plan: parseBackup(text) });
       activity.action('plan.inspect');
@@ -360,9 +353,9 @@ export function PlanningWorkspace({
   const groups = [
     { key: 'projection', name: 'Projection', count: 0 },
     { key: 'accounts', name: 'Accounts', count: plan?.accounts.length ?? 0 },
-    { key: 'income', name: 'Income', count: plan?.incomeSchedules.length ?? 0 },
+    { key: 'income', name: 'Income Sources', count: plan?.incomeSchedules.length ?? 0 },
     { key: 'transfers', name: 'Transfers', count: plan?.transferSchedules.length ?? 0 },
-    { key: 'purchases', name: 'Purchases', count: plan?.purchaseSchedules.length ?? 0 },
+    { key: 'purchases', name: 'Recurring Investments', count: plan?.purchaseSchedules.length ?? 0 },
   ] as const;
   const nextAction = plan && <div className="next-action">
     {setupStep ? <><div className="setup-prompt"><strong>Step {setupStep} of 3: {setupStep === 1 ? 'Set up accounts' : setupStep === 2 ? 'Add income' : 'Plan your savings'}</strong>
@@ -371,13 +364,13 @@ export function PlanningWorkspace({
       {setupStep === 3 && upcoming?.occurrence && <div className="setup-paycheck">
         <span>Next paycheck: {formatDate(upcoming.occurrence.effectiveDate)} · {formatCash(upcoming.occurrence.amountCents)}</span>
         <button type="button" className="secondary" disabled={busy || drafts.income}
-          onClick={() => { setSelectedPaycheck(upcoming.occurrence); open('income'); }}>Record paycheck</button>
+          onClick={() => { setSelectedPaycheck(upcoming.occurrence); open('income'); }}>Adjust forecast paycheck</button>
         {drafts.income && <span className="field-help">Finish or cancel the open income editor first.</span>}
       </div>}
       {setupStep === 3 && upcoming?.error && <span className="error" role="alert">{upcoming.error}</span>}</> :
         upcoming?.occurrence ? <><span>Next paycheck: {formatDate(upcoming.occurrence.effectiveDate)} · {formatCash(upcoming.occurrence.amountCents)}</span>
           {drafts.income && <span className="field-help">Finish or cancel the open income editor first.</span>}
-          <button type="button" disabled={busy || drafts.income} onClick={() => { setSelectedPaycheck(upcoming.occurrence); open('income'); }}>Record paycheck</button></> :
+          <button type="button" disabled={busy || drafts.income} onClick={() => { setSelectedPaycheck(upcoming.occurrence); open('income'); }}>Adjust forecast paycheck</button></> :
           <span>{upcoming?.error ?? 'No unrecorded paycheck in the next 13 calendar months. Choose a month under Income to edit actuals.'}</span>}
   </div>;
   return <div aria-busy={loading || busy} hidden={view === 'hidden'}>
@@ -386,7 +379,7 @@ export function PlanningWorkspace({
       {plan && <div className="embedded-planning-guide">
         <SetupGuide key={plan.planId} firstRun={!hasAccounts} selectTab={selectTab} active={view === 'workspace'} />
       </div>}
-      <div className="page-heading"><div><h1>Your plan</h1><p>Income, savings, and recurring buys in one place.</p></div>{nextAction}</div>
+      <div className="page-heading"><div><h1>Your savings plan</h1><p>Project income, savings, and recurring investments. Changes here do not create ledger entries or update the Monthly Forecast.</p></div>{nextAction}</div>
       </div>
       <div className="feedback">
         {status && <p role="status">{status}</p>}
@@ -474,7 +467,7 @@ export function PlanningWorkspace({
             <label htmlFor="backup-file">Import plan JSON</label>
             <input id="backup-file" ref={fileInput} type="file" accept=".json,application/json" disabled={busy || loading}
               aria-describedby="import-help" onChange={(event) => void inspectFile(event.target.files?.[0])} /></>}
-            <p id="import-help" className="field-help">Plan-only JSON, up to 5 MB. Preview first; incompatible versions are rejected. To restore a ledger or combined backup, choose Ledger &amp; combined backups above.</p>
+            <p id="import-help" className="field-help">Plan-only JSON. Preview first; incompatible versions are rejected. To restore a ledger or combined backup, choose Ledger &amp; combined backups above.</p>
             {pending && <section className="confirmation" aria-labelledby="preview-title">
               <h3 id="preview-title" ref={previewHeading} tabIndex={-1}>Replace your current plan?</h3>
               <p>Replaces all saved data and unsaved drafts; does not merge. Export first to keep your current plan.</p>

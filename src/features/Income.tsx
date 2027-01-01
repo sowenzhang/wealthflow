@@ -102,7 +102,7 @@ function ActualForm({ plan, occurrence, busy, save, close, selectMonth }: {
       await save(recordPaycheck(plan, {
         scheduleId: occurrence.scheduleId, nominalOccurrenceDate: occurrence.nominalDate,
         amountCents: parseCash(amount), actualDepositDate: date,
-      }), 'Actual paycheck saved. Future planned amounts are unchanged.');
+      }), 'Forecast paycheck adjusted. The ledger, Monthly Forecast and future planned amounts are unchanged.');
       selectMonth(date.slice(0, 7));
       close();
     } catch (cause) { setError(saveError(cause)); }
@@ -119,7 +119,7 @@ function ActualForm({ plan, occurrence, busy, save, close, selectMonth }: {
   }
 
   return <form className="editor" onSubmit={(event) => void submit(event)} aria-labelledby="actual-title">
-    <h2 id="actual-title">{occurrence.source === 'actual' ? 'Edit actual paycheck' : 'Record paycheck'}</h2>
+    <h2 id="actual-title">{occurrence.source === 'actual' ? 'Edit forecast paycheck' : 'Adjust forecast paycheck'}</h2>
     <p>{occurrence.label} &middot; Scheduled for {formatDate(occurrence.nominalDate)}</p>
     <fieldset disabled={busy}>
       <div className="form-grid">
@@ -130,7 +130,7 @@ function ActualForm({ plan, occurrence, busy, save, close, selectMonth }: {
           <input id="actual-date" type="date" value={date} required min="0001-01-01" max="9999-12-31"
             onChange={(event) => setDate(event.target.value)} {...invalid} /></div>
       </div>
-      <p className="field-help">Replaces this occurrence only. The usual paycheck amount stays unchanged.</p>
+      <p className="field-help">Changes this Savings Plan occurrence only. It does not create a ledger entry or update the Monthly Forecast. The usual paycheck stays unchanged.</p>
       {error && <p id="actual-error" className="error" role="alert">{error}</p>}
       <div className="actions"><button type="submit">Save actual paycheck</button>
         <button type="button" className="secondary" onClick={close}>Cancel</button>
@@ -207,7 +207,7 @@ export function Income({ plan, busy, save, initialOccurrence, goToAccounts, embe
 
   return <section aria-labelledby="income-title">
     <div className="page-heading">
-      <div><Heading id="income-title" ref={title} tabIndex={-1}>Income</Heading><p>Schedule take-home pay, then record what arrives.</p></div>
+      <div><Heading id="income-title" ref={title} tabIndex={-1}>Income Sources</Heading><p>Schedule take-home pay for the savings projection.</p></div>
       {hasSpendable ? <button type="button" ref={addButton} hidden={editing !== undefined || Boolean(actual)}
         disabled={busy || editing !== undefined || Boolean(actual)} onClick={() => {
         setActual(undefined); setEditing(null);
@@ -243,9 +243,9 @@ export function Income({ plan, busy, save, initialOccurrence, goToAccounts, embe
               <div><h2>{entry.label}</h2><p>{plan.accounts.find((account) => account.accountId === entry.accountId)?.name}</p></div>
               <div className="amount-cell"><strong>{formatCash(entry.amountCents)}</strong>
                 <span>{entry.source === 'actual' ? 'Recorded actual' : 'Expected paycheck'}</span></div>
-              <button type="button" className="secondary" disabled={busy || editing !== undefined || Boolean(actual)} aria-label={`${entry.source === 'actual' ? 'Edit actual' : 'Record paycheck'} ${entry.label} ${entry.nominalDate}`}
+              <button type="button" className="secondary" disabled={busy || editing !== undefined || Boolean(actual)} aria-label={`${entry.source === 'actual' ? 'Edit forecast paycheck' : 'Adjust forecast paycheck'} ${entry.label} ${entry.nominalDate}`}
                 onClick={(event) => { actualTrigger.current = event.currentTarget; setEditing(undefined); setActual(entry); }}>
-                {entry.source === 'actual' ? 'Edit actual' : 'Record'}</button>
+                {entry.source === 'actual' ? 'Edit forecast' : 'Adjust forecast'}</button>
             </li>)}
           </ol>
         )}

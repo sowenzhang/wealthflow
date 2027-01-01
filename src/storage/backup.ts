@@ -5,8 +5,6 @@ import { CALCULATION_VERSION, planSchema, type Plan } from '../domain/plan';
 import { connectDatabase, StorageError } from './database';
 import type { PlanRepository } from './repository';
 
-export const MAX_BACKUP_BYTES = 5 * 1024 * 1024;
-
 /** Per-device UI state such as trip mode never leaves the device or arrives through a restore. */
 const portablePreference = (preference: LedgerPreference) => preference.key !== ACTIVE_TRIP_KEY;
 
@@ -38,12 +36,6 @@ const backupV2Schema = z.strictObject({
   }
   if (sections.has('ledger') !== (backup.ledger !== undefined)) {
     context.addIssue({ code: 'custom', path: ['ledger'], message: 'Backup ledger section does not match its contents.' });
-  }
-  if (backup.ledger !== undefined) {
-    try { validateLedgerDataset(backup.ledger); }
-    catch {
-      context.addIssue({ code: 'custom', path: ['ledger'], message: 'Backup ledger data is invalid.' });
-    }
   }
 });
 
@@ -149,9 +141,6 @@ export function serializeBackup(plan: Plan, exportedAt: string): string {
     exportedAt,
     plan,
   }), null, 2);
-  if (new TextEncoder().encode(text).length > MAX_BACKUP_BYTES) {
-    throw new Error('This plan exceeds the 5 MB backup limit. No file was exported.');
-  }
   return text;
 }
 
@@ -170,27 +159,27 @@ export function serializeBackupV2(
     exportedAt,
     calculationVersion: CALCULATION_VERSION,
     includedSections,
-    ...(sections.plan ? { plan: planSchema.parse(sections.plan) } : {}),
+    ...(sections.plan ? { plan: sections.plan } : {}),
     ...(ledger ? { ledger } : {}),
-  }), null, 2);
-  if (new TextEncoder().encode(text).length > MAX_BACKUP_BYTES) {
-    throw new Error('This backup exceeds the 5 MB limit. No file was exported.');
-  }
+  }));
   return text;
 }
 
-export function parseBackupV2(text: string): BackupV2 {
-  if (new TextEncoder().encode(text).length > MAX_BACKUP_BYTES) {
-    throw new Error('Choose a Wealthflow JSON backup smaller than 5 MB.');
-  }
-  let value: unknown;
-  try { value = JSON.parse(text); }
-  catch { throw new Error('This file is not valid JSON. Your saved data has not changed.'); }
+function parseBackupV2Value(value: unknown): BackupV2 {
   const result = backupV2Schema.safeParse(value);
   if (!result.success) {
     throw new Error('This is not a supported Wealthflow backup, or its data is invalid. Your saved data has not changed.');
   }
-  const ledger = result.data.ledger === undefined ? undefined : validateLedgerDataset(result.data.ledger);
+  let ledger: LedgerDataset | undefined;
+  try {
+    ledger = result.data.ledger === undefined ? undefined : validateLedgerDataset(result.data.ledger);
+  } catch (cause) {
+    if (cause instanceof RangeError) {
+      throw new Error('This device could not validate the backup with the available memory. Saved data has not changed.');
+    }
+    if (!(cause instanceof Error)) throw cause;
+    throw new Error('This is not a supported Wealthflow backup, or its data is invalid. Your saved data has not changed.');
+  }
   return {
     format: result.data.format,
     backupVersion: result.data.backupVersion,
@@ -202,16 +191,17 @@ export function parseBackupV2(text: string): BackupV2 {
   };
 }
 
-export function parseBackup(text: string): Plan {
-  if (new TextEncoder().encode(text).length > MAX_BACKUP_BYTES) {
-    throw new Error('Choose a Wealthflow JSON backup smaller than 5 MB.');
-  }
+export function parseBackupV2(text: string): BackupV2 {
   let value: unknown;
-  try {
-    value = JSON.parse(text);
-  } catch {
-    throw new Error('This file is not valid JSON. Your current plan has not changed.');
+  try { value = JSON.parse(text); }
+  catch (cause) {
+    if (!(cause instanceof SyntaxError)) throw cause;
+    throw new Error('This file is not valid JSON. Your saved data has not changed.');
   }
+  return parseBackupV2Value(value);
+}
+
+function parseBackupValue(value: unknown): Plan {
   const result = backupSchema.safeParse(value);
   if (!result.success) {
     throw new Error('This is not a supported Wealthflow backup, or its data is invalid. Your current plan has not changed.');
@@ -219,17 +209,27 @@ export function parseBackup(text: string): Plan {
   return result.data.plan;
 }
 
-export function parseBackupDocument(text: string): BackupV2 | { backupVersion: 1; plan: Plan } {
-  if (new TextEncoder().encode(text).length > MAX_BACKUP_BYTES) {
-    throw new Error('Choose a Wealthflow JSON backup smaller than 5 MB.');
-  }
+export function parseBackup(text: string): Plan {
   let value: unknown;
   try { value = JSON.parse(text); }
-  catch { throw new Error('This file is not valid JSON. Your saved data has not changed.'); }
-  if (typeof value === 'object' && value !== null && 'backupVersion' in value && value.backupVersion === 2) {
-    return parseBackupV2(text);
+  catch (cause) {
+    if (!(cause instanceof SyntaxError)) throw cause;
+    throw new Error('This file is not valid JSON. Your current plan has not changed.');
   }
-  return { backupVersion: 1, plan: parseBackup(text) };
+  return parseBackupValue(value);
+}
+
+export function parseBackupDocument(text: string): BackupV2 | { backupVersion: 1; plan: Plan } {
+  let value: unknown;
+  try { value = JSON.parse(text); }
+  catch (cause) {
+    if (!(cause instanceof SyntaxError)) throw cause;
+    throw new Error('This file is not valid JSON. Your saved data has not changed.');
+  }
+  if (typeof value === 'object' && value !== null && 'backupVersion' in value && value.backupVersion === 2) {
+    return parseBackupV2Value(value);
+  }
+  return { backupVersion: 1, plan: parseBackupValue(value) };
 }
 
 export async function restoreBackup(text: string, repository: PlanRepository): Promise<Plan> {
@@ -244,7 +244,18 @@ export async function restoreBackupDocument(
   revision?: BackupRevision,
   databaseName = 'wealthflow',
 ): Promise<BackupV2 | { backupVersion: 1; plan: Plan }> {
-  const backup = parseBackupDocument(text);
+  return restoreParsedBackupDocument(parseBackupDocument(text), repositories, revision, databaseName);
+}
+
+export async function restoreParsedBackupDocument(
+  backup: BackupV2 | { backupVersion: 1; plan: Plan },
+  repositories: { plan: PlanRepository; ledger: { load(): Promise<LedgerDataset> } },
+  revision?: BackupRevision,
+  databaseName = 'wealthflow',
+): Promise<BackupV2 | { backupVersion: 1; plan: Plan }> {
+  backup = backup.backupVersion === 1
+    ? { backupVersion: 1, plan: planSchema.parse(backup.plan) }
+    : parseBackupV2Value(backup);
   if (backup.backupVersion === 1) {
     if (!revision?.planIncluded || revision.ledgerIncluded) {
       throw new StorageError('The backup preview is out of date. Review the file again before replacing saved data.');

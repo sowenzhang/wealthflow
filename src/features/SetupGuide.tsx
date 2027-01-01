@@ -5,7 +5,7 @@ type GuideTab = 'accounts' | 'income' | 'transfers' | 'projection';
 const seenKey = 'wealthflow.setup-guide.v1.seen';
 const steps: { tab: GuideTab; title: string; text: string }[] = [
   { tab: 'accounts', title: 'Start with your accounts', text: 'Add the checking account that receives your pay, then a savings destination. Enter balances yourself; no bank connection is needed.' },
-  { tab: 'income', title: 'Add your take-home pay', text: 'Once your checking account is saved, add your usual paycheck amount and paydays. You can record a different actual deposit later.' },
+  { tab: 'income', title: 'Add your take-home pay', text: 'Once your checking account is saved, add your usual paycheck amount and paydays. You can adjust one forecast paycheck later; this does not add a ledger entry.' },
   { tab: 'transfers', title: 'Plan a savings transfer', text: 'With both accounts saved, choose how much to move from checking to savings and how often. Investment purchases are optional and can come later.' },
   { tab: 'projection', title: 'See where your plan leads', text: 'After setup, review destination balances and your contribution rate here. The default forecast uses contributions only, not assumed market growth.' },
 ];

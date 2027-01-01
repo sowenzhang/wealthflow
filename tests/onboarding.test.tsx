@@ -25,7 +25,7 @@ describe('first-run guidance', () => {
     await user.click(await screen.findByRole('button', { name: 'Skip guide' }));
     expect(screen.getByText('Step 1 of 3: Set up accounts')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add account' })).toBeInTheDocument();
-    for (const name of ['Projection', 'Income', 'Transfers', 'Purchases']) {
+    for (const name of ['Projection', 'Income Sources', 'Transfers', 'Recurring Investments']) {
       await user.click(screen.getByRole('tab', { name }));
       const panel = screen.getByRole('tabpanel', { name });
       expect(within(panel).getByRole('heading', { name: 'Start with the account that receives your pay' })).toBeVisible();
@@ -50,7 +50,7 @@ describe('first-run guidance', () => {
     expect(screen.getByText('Step 1 of 3: Set up accounts')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Setup guide' }));
     await user.click(screen.getByRole('button', { name: 'Next tip' }));
-    expect(screen.getByRole('tab', { name: 'Income' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Income Sources' })).toHaveAttribute('aria-selected', 'true');
     await user.click(screen.getByRole('button', { name: 'Back' }));
     expect(screen.getByLabelText('Account name')).toHaveValue('Synthetic checking');
     expect(repository.save).not.toHaveBeenCalled();
@@ -82,7 +82,7 @@ describe('first-run guidance', () => {
     expect(repository.save).not.toHaveBeenCalled();
     unmount();
     render(<App repository={repository} today="2028-02-01" />);
-    await screen.findByRole('heading', { name: 'Your plan' });
+    await screen.findByRole('heading', { name: 'Your savings plan' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Setup guide' }));
     await user.keyboard('{Escape}');

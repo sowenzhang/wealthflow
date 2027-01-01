@@ -139,7 +139,7 @@ export function Automations({ kind, plan, busy, save, openAccounts, openAssets, 
   const eligible = plan.accounts.some((account) => account.kind === 'spendable') &&
     plan.accounts.some((account) => account.kind !== 'spendable');
   const hasAssets = plan.assetReferences.length > 0;
-  const name = kind === 'transfer' ? 'Transfers' : 'Purchases';
+  const name = kind === 'transfer' ? 'Transfers' : 'Recurring Investments';
   const accountName = (id: string) => plan.accounts.find((account) => account.accountId === id)?.name;
 
   async function toggle(scheduleId: string) {

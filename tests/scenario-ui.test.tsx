@@ -81,13 +81,13 @@ describe('Slice 4 scenario workspace', () => {
     const baseline = await repository.load();
     await openSettings(user);
     await user.type(screen.getByLabelText('Plan name'), ' accidental edit');
-    await user.click(screen.getByRole('button', { name: 'Back to Planning' }));
+    await user.click(screen.getByRole('button', { name: 'Back to Savings Plan' }));
     expect(screen.getByRole('button', { name: 'Apply scenario to saved plan' })).toBeDisabled();
     await openSettings(user);
     await user.click(screen.getByRole('button', { name: 'Discard settings changes' }));
     expect(screen.getByLabelText('Plan name')).toHaveValue(baseline?.displayName);
     expect(screen.getByLabelText('Plan name')).toHaveFocus();
-    await user.click(screen.getByRole('button', { name: 'Back to Planning' }));
+    await user.click(screen.getByRole('button', { name: 'Back to Savings Plan' }));
     expect(screen.getByRole('button', { name: 'Apply scenario to saved plan' })).toBeEnabled();
     expect(screen.getByLabelText('Scenario amount (USD)')).toHaveValue('100');
     expect(await repository.load()).toEqual(baseline);
@@ -123,7 +123,7 @@ describe('Slice 4 scenario workspace', () => {
     await user.clear(screen.getByLabelText('Plan name'));
     await user.type(screen.getByLabelText('Plan name'), 'Synthetic updated baseline');
     await user.click(screen.getByRole('button', { name: 'Save plan settings' }));
-    await user.click(screen.getByRole('button', { name: 'Back to Planning' }));
+    await user.click(screen.getByRole('button', { name: 'Back to Savings Plan' }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('comparison is stale'));
     expect(screen.getByLabelText('Scenario amount (USD)')).toHaveValue('100');
     expect(screen.getByRole('button', { name: 'Apply scenario to saved plan' })).toBeDisabled();
@@ -201,7 +201,7 @@ describe('Slice 4 scenario workspace', () => {
     await user.type(screen.getByLabelText('Plan name'), 'Synthetic new baseline');
     await user.click(screen.getByRole('button', { name: 'Save plan settings' }));
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Plan settings saved'));
-    await user.click(screen.getByRole('button', { name: 'Back to Planning' }));
+    await user.click(screen.getByRole('button', { name: 'Back to Savings Plan' }));
     await user.click(screen.getByText('Explore a scenario', { selector: 'summary' }));
     expect(screen.queryByText(/comparison is stale/)).not.toBeInTheDocument();
     expect(screen.getByLabelText('Scenario amount (USD)')).toHaveValue('50.00');

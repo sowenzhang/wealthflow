@@ -4,6 +4,15 @@
 
 Proposed address https://wealthflow.minibreaks.io/ with a link from MiniBreaks. Serve a standalone static production build at the root of that hostname. No ongoing developer process, account service or financial API is required. Keep development and production data separate. Confirm DNS, TLS, hosting ownership, distribution rights and dependency notices before going live. No deployment has been performed.
 
+**Public beta blocked:** although the application no longer imposes a 5 MiB backup limit, export and restore still process whole documents in memory. Full-capacity recovery on constrained devices has not been demonstrated. Local preview and simulated browser tests are not evidence of live HTTPS hosting, installation on physical devices, or production server-log privacy.
+
+## Preparation status
+
+- **Blocked:** verify full-capacity export and atomic restore across web and native file paths and constrained devices. Synthetic IndexedDB and local Chromium regressions exercise 100,000 entries and a backup larger than 100 MiB; other browsers and native devices remain unverified. Run the larger browser case with `WEALTHFLOW_LARGE_BACKUP=1`.
+- **Local log privacy:** activity records use predefined categories rather than storing exception text, stacks or numeric details. Upgrading deletes older activity entries that could contain private text; retention settings and financial records are preserved. Activity timestamps remain sensitive, and logs should be reviewed before sharing.
+- **Local checks:** the browser smoke suite uses a production build on localhost, covering manifest assets, offline reload and edits, backup/restore, two-profile isolation and an update with an unsaved draft. These are automated Chromium checks, not a live-host or device certification.
+- **Still required on the dedicated HTTPS host:** DNS/TLS and ownership; HTTP redirect, correct MIME and missing-file behavior, CSP and frame restrictions; release caching, asset retention and rollback; parent-domain cookie and network/server-log inspection; a clean-profile migration and recovery rehearsal; physical Windows, Android and iPhone installation/offline/update checks. Confirm distribution rights and dependency notices. Do not deploy until separately authorized.
+
 A subdomain has its own origin for browser storage and service workers. A path under minibreaks.io shares that origin with other same-origin pages. Worker scope controls routing, not storage isolation. Keep MiniBreaks analytics, login cookies, ads, embeds and third-party scripts out of the finance app. Audit parent-domain cookies. If isolation cannot be maintained, choose a separate site. A subdomain does not protect against a compromised Wealthflow release.
 
 ## Build and release checklist

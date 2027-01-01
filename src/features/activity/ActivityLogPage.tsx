@@ -101,7 +101,7 @@ export function ActivityLogPage({ onReturn }: { onReturn: () => void }) {
     <h1 id="activity-title" ref={heading} tabIndex={-1}>Activity log</h1>
     <p className="field-help">
       {days === undefined ? 'Reading the log…' : days === 0 ? 'The activity log is off. Turn it on in Backup & settings.'
-        : `Kept on this device for ${retentionLabel(days)}, one day at a time. No amounts, names or notes are recorded; amounts in errors show only their sign.`}
+        : `Kept on this device for ${retentionLabel(days)}, one day at a time. Only predefined activity and error categories are recorded, not exception messages or stacks. Activity timestamps can reveal when you used Wealthflow; review before sharing.`}
     </p>
     <div className="activity-toolbar">
       <div className="view-switch" role="group" aria-label="Show">
@@ -134,8 +134,7 @@ export function ActivityLogPage({ onReturn }: { onReturn: () => void }) {
             <div className="activity-body">
               <strong>{eventLabel(entry.event)}</strong>
               {entry.detail && <span className="activity-detail">{detailText(entry)}</span>}
-              {entry.error && <span className="activity-reason">{entry.error.name}{entry.error.message ? `: ${entry.error.message}` : ''}</span>}
-              {entry.error?.stack && <details><summary>Technical details</summary><pre>{entry.error.stack}</pre></details>}
+              {entry.error && <span className="activity-reason">{entry.error.name}</span>}
             </div>
           </li>)}
         </ol>

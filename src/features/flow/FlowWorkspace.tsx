@@ -95,7 +95,7 @@ export function FlowWorkspace({
     try {
       const value = planForecast(plan);
       return { value, months: forecastMonths(value) };
-    } catch (cause) { return { error: message(cause, 'The saved plan cannot be forecast yet. Open Planning to check its inputs.') }; }
+    } catch (cause) { return { error: message(cause, 'The saved plan cannot be forecast yet. Open Savings Plan to check its inputs.') }; }
   }, [plan]);
   const activePlannedMonth = forecast?.months?.includes(plannedMonth ?? '') ? plannedMonth!
     : forecast?.months?.includes(month) ? month : forecast?.months?.[0];
@@ -117,7 +117,7 @@ export function FlowWorkspace({
     if (busyRef.current) return false;
     if (planHasDrafts) {
       activity.failure(event, new Error('Planning has unsaved changes.'));
-      setError('Planning has unsaved changes. Save or discard them in Planning first, so nothing is lost.');
+      setError('Savings Plan has unsaved changes. Save or discard them there first, so nothing is lost.');
       return false;
     }
     busyRef.current = true;
@@ -132,7 +132,7 @@ export function FlowWorkspace({
       return true;
     } catch (cause) {
       activity.failure(event, cause);
-      setError(message(cause, 'Could not update Planning. Your saved plan was not changed.'));
+      setError(message(cause, 'Could not update Savings Plan. Your saved plan was not changed.'));
       return false;
     } finally {
       busyRef.current = false;
@@ -143,7 +143,7 @@ export function FlowWorkspace({
 
   async function writeReserve(change: ReserveChange, direction: 'apply' | 'undo') {
     const current = await planRepository.load();
-    if (!current) throw new PlanInputError('Planning has no saved plan. Nothing was changed.');
+    if (!current) throw new PlanInputError('Savings Plan has no saved plan. Nothing was changed.');
     const updated = applyReserveChange(current, change, direction);
     await planRepository.save(updated);
     setPlanState({ status: 'ready', plan: updated });
@@ -155,14 +155,14 @@ export function FlowWorkspace({
   const copyReserve = (change: ReserveChange) => guarded('reserve.copy', async () => {
     await writeReserve(change, 'apply');
     setUndo(change);
-    return `Essential reserve copied to Planning: ${formatCash(change.after.monthlyEssentialReserveCents ?? 0)} a month.`;
+    return `Essential reserve copied to Savings Plan: ${formatCash(change.after.monthlyEssentialReserveCents ?? 0)} a month.`;
   });
   const undoReserve = () => guarded('reserve.undo', async () => {
     if (!undo) throw new PlanInputError('There is no reserve change to undo.');
     await writeReserve(undo, 'undo');
     setUndo(undefined);
-    return undo.before.monthlyEssentialReserveCents === undefined ? 'Reserve change undone. Planning has no essential reserve again.'
-      : `Reserve change undone. Planning is back to ${formatCash(undo.before.monthlyEssentialReserveCents)} a month.`;
+    return undo.before.monthlyEssentialReserveCents === undefined ? 'Reserve change undone. Savings Plan has no essential reserve again.'
+      : `Reserve change undone. Savings Plan is back to ${formatCash(undo.before.monthlyEssentialReserveCents)} a month.`;
   });
 
   const recordedFlowValue = recorded?.flow;
@@ -205,8 +205,8 @@ export function FlowWorkspace({
     if (!plannedFlowValue || !forecast?.value) return null;
     const flow = plannedFlowValue;
     if (link.kind === 'unallocated') return <p>Planned income {formatCash(flow.incomeCents)}{flow.reserveEntered ? ` minus essential reserve ${formatCash(flow.reserveCents)}` : ''} minus new saving {formatCash(flow.allocationCents)} leaves {formatCash(link.cents)}.{' '}
-      {flow.reserveEntered ? 'Planning does not decide whether this is safe to spend.' : 'No essential reserve is entered in Planning, so this is unallocated, not safe-to-spend money.'}</p>;
-    if (link.kind === 'unfunded') return <p>The essential reserve and new saving exceed planned income by {formatCash(link.cents)} this month. The plan would draw on existing spendable cash; check the forecast warnings in Planning.</p>;
+      {flow.reserveEntered ? 'Savings Plan does not decide whether this is safe to spend.' : 'No essential reserve is entered in Savings Plan, so this is unallocated, not safe-to-spend money.'}</p>;
+    if (link.kind === 'unfunded') return <p>The essential reserve and new saving exceed planned income by {formatCash(link.cents)} this month. The plan would draw on existing spendable cash; check the forecast warnings in Savings Plan.</p>;
     const events = forecast.value.events.filter((event) => link.eventIds.includes(event.id));
     const destination = link.kind === 'allocation' ? flow.destinations.find((item) => `allocation:${item.accountId}` === link.id) : undefined;
     return <>
@@ -240,7 +240,7 @@ export function FlowWorkspace({
   return <section className="flow-workspace" hidden={!visible} aria-labelledby="flow-title">
     <div className="ledger-heading">
       <div>
-        <h1 id="flow-title">Flow</h1>
+        <h1 id="flow-title">Wealth Flow</h1>
         <p>Where money went in a month, and where a plan would send it. Recorded and planned figures are kept separate.</p>
       </div>
     </div>
@@ -287,10 +287,10 @@ export function FlowWorkspace({
 
     {mode === 'planned' && (planState.status === 'loading' ? <p role="status">Opening your saved plan…</p>
       : planState.status === 'error' ? <p className="error" role="alert">{planState.message}</p>
-        : planState.status === 'none' ? <div className="ledger-notice"><p>No saved plan yet. Add income and savings destinations in Planning to see a planned flow.</p>
-          <button type="button" className="secondary" onClick={onOpenPlanning}>Open Planning</button></div>
+        : planState.status === 'none' ? <div className="ledger-notice"><p>No saved plan yet. Add income and savings destinations in Savings Plan to see a planned flow.</p>
+          <button type="button" className="secondary" onClick={onOpenPlanning}>Open Savings Plan</button></div>
           : forecast?.error ? <div className="ledger-notice"><p className="error">{forecast.error}</p>
-            <button type="button" className="secondary" onClick={onOpenPlanning}>Open Planning</button></div>
+            <button type="button" className="secondary" onClick={onOpenPlanning}>Open Savings Plan</button></div>
             : <>
               {planned?.error && <p className="error" role="alert">{planned.error}</p>}
               {plannedFlowValue && forecast?.value && plan && <>
@@ -302,9 +302,9 @@ export function FlowWorkspace({
                 </dl>
                 <details className="flow-assumptions"><summary>Assumptions behind this planned month</summary>
                   <ul>
-                    <li>From the saved plan in Planning, not from your records. Drafts in Planning are not included.</li>
+                    <li>From the saved Savings Plan, not from your records or Monthly Forecast. Drafts are not included.</li>
                     <li>Forecast period {formatDate(forecast.value.window.startDate)} to {formatDate(forecast.value.window.endDate)}{plannedFlowValue.partial ? '; this month is only partly inside it' : ''}.</li>
-                    <li>{plannedFlowValue.reserveEntered ? `Essential reserve ${formatCash(plan.settings.monthlyEssentialReserveCents ?? 0)} a month, set in Planning.` : 'No essential reserve is entered, so the remainder is unallocated, not safe-to-spend money.'}</li>
+                    <li>{plannedFlowValue.reserveEntered ? `Essential reserve ${formatCash(plan.settings.monthlyEssentialReserveCents ?? 0)} a month, set in Savings Plan.` : 'No essential reserve is entered, so the remainder is unallocated, not safe-to-spend money.'}</li>
                     <li>New saving counts spendable money moving into a savings or investing destination, or buying directly from spendable cash. Moves between owned savings accounts and purchases paid from a destination’s own cash are not counted again.</li>
                     <li>{forecast.value.mode === 'hypothetical' ? 'Hypothetical returns you entered are used for purchase prices and balances. They are not predictions.' : 'Contribution-only: prices stay at your reference prices.'}</li>
                   </ul>
@@ -326,7 +326,7 @@ export function FlowWorkspace({
                 </section>}
                 {plannedFlowValue.negativeCash.length > 0 && <section className="flow-unmet" aria-labelledby="flow-negative-title">
                   <h2 id="flow-negative-title">Spendable cash below zero</h2>
-                  <p className="field-help">The forecast takes these accounts below zero during {formatMonth(plannedFlowValue.month)}, for example when the reserve or a saving move comes before payday. The monthly totals above are unchanged; check the timing in Planning.</p>
+                  <p className="field-help">The forecast takes these accounts below zero during {formatMonth(plannedFlowValue.month)}, for example when the reserve or a saving move comes before payday. The monthly totals above are unchanged; check the timing in Savings Plan.</p>
                   <ul className="flow-rows">{plannedFlowValue.negativeCash.map((item) => <li key={item.accountId}>
                     <span>{formatDate(item.date)}</span><span>{item.name} (lowest point)</span>
                     <span className="amount negative">−{formatCash(item.shortfallCents)}</span>
@@ -346,7 +346,7 @@ export function FlowWorkspace({
                 <section className="flow-accumulation" aria-labelledby="flow-accumulation-title">
                   <h2 id="flow-accumulation-title">Projected balances</h2>
                   <p className="field-help">What the plan’s savings destinations could accumulate by {formatDate(forecast.value.window.endDate)}.
-                    {' '}{forecast.value.mode === 'hypothetical' ? 'Dashed lines show starting balance plus net contributions; solid lines add the hypothetical returns you entered.' : 'Contribution-only baseline. Turn on hypothetical returns in Planning settings to compare.'}
+                    {' '}{forecast.value.mode === 'hypothetical' ? 'Dashed lines show starting balance plus net contributions; solid lines add the hypothetical returns you entered.' : 'Contribution-only baseline. Turn on hypothetical returns in Savings Plan settings to compare.'}
                     {' '}Actual net worth is not shown: it needs dated asset and liability balances, which Wealthflow does not record.</p>
                   <ProjectionChart plan={plan} forecast={forecast.value} />
                 </section>
@@ -355,7 +355,7 @@ export function FlowWorkspace({
 
 
     {mode === 'recorded' && ledger && <ReserveSnapshot ledger={ledger} today={today} plan={plan} onOpenPlanning={onOpenPlanning}
-      planMessage={planState.status === 'none' ? 'Planning has no saved plan yet. Open Planning and add a spendable account before copying an estimate.'
+      planMessage={planState.status === 'none' ? 'Savings Plan has no saved plan yet. Open Savings Plan and add a spendable account before copying an estimate.'
         : planState.status === 'error' ? planState.message : undefined}
       planHasDrafts={planHasDrafts} busy={busy} undo={undo} onCopy={copyReserve} onUndo={undoReserve} />}
   </section>;

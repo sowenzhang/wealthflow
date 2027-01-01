@@ -1,9 +1,12 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { App } from '../src/App';
+import { backupHistoryKey, writeBackupHistory } from '../src/platform/backupHistory';
+import { serializeBackup } from '../src/storage/backup';
 import { createLedgerRepository } from '../src/storage/ledgerRepository';
 import type { PlanRepository } from '../src/storage/repository';
+import { syntheticPlan } from './fixtures';
 
 function untouchedPlanningRepository(): PlanRepository {
   return {
@@ -30,6 +33,53 @@ describe('account-free bookkeeping workspace', () => {
     expect(repository.load).not.toHaveBeenCalled();
   });
 
+  it.each(['success', 'failure'] as const)('keeps the latest preview when an older file read ends in %s', async (outcome) => {
+    const user = userEvent.setup();
+    const databaseName = crypto.randomUUID();
+    render(<App databaseName={databaseName} repository={untouchedPlanningRepository()}
+      ledgerRepository={createLedgerRepository(databaseName)} initialWorkspace="bookkeeping" today="2027-01-15" />);
+    await user.click(await screen.findByRole('button', { name: 'Backup & settings' }));
+    const input = screen.getByLabelText('Import ledger, combined or plan JSON');
+    const text = serializeBackup(syntheticPlan(), '2028-02-01T00:00:00.000Z');
+    let finishFirst!: (value: string) => void;
+    let failFirst!: (cause: Error) => void;
+    const firstRead = new Promise<string>((resolve, reject) => { finishFirst = resolve; failFirst = reject; });
+    const first = new File([], 'older.json', { type: 'application/json' });
+    const second = new File([], 'newer.json', { type: 'application/json' });
+    Object.defineProperty(first, 'text', { value: () => firstRead });
+    Object.defineProperty(second, 'text', { value: async () => text });
+
+    fireEvent.change(input, { target: { files: [first] } });
+    expect(input).toBeDisabled();
+    fireEvent.change(input, { target: { files: [second] } });
+    expect(await screen.findByText('Selected file: newer.json')).toBeVisible();
+    await act(async () => {
+      if (outcome === 'success') finishFirst(text);
+      else failFirst(new Error('Synthetic read failure'));
+      await firstRead.catch(() => {});
+    });
+    expect(screen.getByText('Selected file: newer.json')).toBeVisible();
+    expect(screen.queryByText('Selected file: older.json')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('refreshes backup history for another tab and when settings are reopened', async () => {
+    const user = userEvent.setup();
+    const databaseName = crypto.randomUUID();
+    render(<App databaseName={databaseName} repository={untouchedPlanningRepository()}
+      ledgerRepository={createLedgerRepository(databaseName)} initialWorkspace="bookkeeping" today="2027-01-15" />);
+    await user.click(await screen.findByRole('button', { name: 'Backup & settings' }));
+    expect(screen.getByText(/No browser download recorded/)).toBeVisible();
+    writeBackupHistory(databaseName, { at: '2027-01-01T10:00:00.000Z', scope: 'combined', result: 'download' });
+    fireEvent(window, new StorageEvent('storage', { key: backupHistoryKey(databaseName) }));
+    expect(await screen.findByText(/Last browser download requested:.*\(combined\)/)).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Back to Bookkeeping' }));
+    writeBackupHistory(databaseName, { at: '2027-01-02T10:00:00.000Z', scope: 'plan', result: 'download' });
+    await user.click(screen.getByRole('button', { name: 'Backup & settings' }));
+    expect(await screen.findByText(/Last browser download requested:.*\(plan\)/)).toBeVisible();
+  });
+
   it('saves exact cents once per submit and updates the recorded monthly net', async () => {
     const user = userEvent.setup();
     const repository = createLedgerRepository(crypto.randomUUID());
@@ -42,6 +92,27 @@ describe('account-free bookkeeping workspace', () => {
     await user.type(amount, '0.20{Enter}');
     expect(await within(screen.getByLabelText('January 2027 recorded totals')).findByText('$0.30')).toBeInTheDocument();
     expect((await repository.load()).transactions).toHaveLength(2);
+  });
+
+  it('returns to expense after adding income unless income batch entry is enabled', async () => {
+    const user = userEvent.setup();
+    const repository = createLedgerRepository(crypto.randomUUID());
+    render(<App repository={untouchedPlanningRepository()} ledgerRepository={repository} initialWorkspace="bookkeeping" today="2027-01-15" />);
+    const amount = await screen.findByLabelText('Amount (USD)');
+    const type = screen.getByLabelText('Type');
+    await user.selectOptions(type, 'income');
+    await user.type(amount, '12.00{Enter}');
+    await waitFor(() => expect(type).toHaveValue('expense'));
+    await user.click(screen.getByRole('button', { name: /Edit Salary/ }));
+    expect(type).toHaveValue('income');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(type).toHaveValue('expense'));
+    await user.selectOptions(type, 'income');
+    await user.click(screen.getByRole('checkbox', { name: 'Keep income selected for batch entry' }));
+    await user.type(amount, '8.00{Enter}');
+    await waitFor(() => expect(amount).toHaveValue(''));
+    expect(type).toHaveValue('income');
+    expect((await repository.load()).transactions.map((entry) => entry.type)).toEqual(['income', 'income']);
   });
 
   it('keeps a backdated entry in its actual month and offers a link to view that month', async () => {

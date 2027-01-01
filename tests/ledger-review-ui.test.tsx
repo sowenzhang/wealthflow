@@ -127,7 +127,7 @@ describe('bookkeeping review (B2)', () => {
     const list = await screen.findByRole('list', { name: /9 entries$/ });
     expect(within(list).getAllByRole('listitem')).toHaveLength(2);
 
-    await user.click(screen.getByRole('button', { name: 'Year' }));
+    await user.click(screen.getByRole('button', { name: 'Yearly Review' }));
     expect(await screen.findByRole('heading', { name: '2027 recorded and projected net' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'January 2027' }));
     expect(within(await entries()).getAllByRole('listitem')).toHaveLength(3);
@@ -226,7 +226,7 @@ describe('bookkeeping review (B2)', () => {
     await repository.linkTransaction('e1', groceries.revision, JSON.stringify(['weekly-food', '2027-01-05']));
     renderApp(repository);
     await user.click(await screen.findByRole('button', { name: 'Split Synthetic groceries' }));
-    expect(await screen.findByText(/Unlink it in Outlook before splitting it/)).toBeInTheDocument();
+    expect(await screen.findByText(/Unlink it in Monthly Forecast before splitting it/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save split' })).not.toBeInTheDocument();
   });
 });

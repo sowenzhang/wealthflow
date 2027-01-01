@@ -156,7 +156,7 @@ export function LedgerOutlook({
 
   if (!outlook) {
     return <section className="ledger-outlook" aria-labelledby="outlook-title">
-      <h2 id="outlook-title">{monthLabel} outlook</h2>
+      <h2 id="outlook-title">{monthLabel} monthly forecast</h2>
       <p className="error" role="alert">This month's amounts are too large to add up safely. Check the expected items and entries below for an amount typed by mistake.</p>
       {manager}
     </section>;
@@ -165,8 +165,8 @@ export function LedgerOutlook({
   const resultClass = ['outlook-result', outlook.projectedNetCents < 0 ? 'negative' : '', outlook.complete ? '' : 'partial'].filter(Boolean).join(' ');
 
   return <section className="ledger-outlook" aria-labelledby="outlook-title">
-    <h2 id="outlook-title">{monthLabel} outlook</h2>
-    <p className="field-help">Add income and bills you expect, then say how much everyday spending is still to come. Nothing is recorded until you choose to record it.</p>
+    <h2 id="outlook-title">{monthLabel} monthly forecast</h2>
+    <p className="field-help">Add income and bills you expect, then say how much everyday spending is still to come. Recording or matching an item affects the ledger. These schedules do not update your Savings Plan.</p>
 
     <dl className="outlook-sum" aria-label={`${monthLabel} projection`}>
       <div><dt>Recorded net so far</dt><dd>{formatSigned(outlook.recordedNetCents)}</dd></div>
@@ -183,7 +183,7 @@ export function LedgerOutlook({
         ? `Expected outflows exceed income by ${formatCash(-outlook.projectedNetCents)} this month.`
         : `Income is expected to exceed outflows by ${formatCash(outlook.projectedNetCents)} this month.`}</p>
       : <p className="outlook-verdict">Not a full projection yet. To finish it: {outlook.missing.map((input) => missingLabels[input]).join('; ')}.</p>}
-    <p className="field-help">This is a spending-based estimate for the month, not a bank balance: a negative month does not mean an account will run out. Planning reserves and transfers are not included.</p>
+    <p className="field-help">This is a spending-based estimate for the month, not a bank balance: a negative month does not mean an account will run out. Savings Plan reserves and transfers are not included.</p>
     {outlook.overdueCount > 0 && <p className="ledger-notice-text">{outlook.overdueCount} expected {outlook.overdueCount === 1 ? 'item is' : 'items are'} past due and not yet recorded. They still count until you record, match or skip them.</p>}
 
     {expectations.length === 0 ? manager : <section aria-labelledby="occurrences-title">
