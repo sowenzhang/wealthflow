@@ -10,16 +10,17 @@ test('a fresh install opens account-free Bookkeeping and stores exact-cent entri
   await expect(page.getByRole('heading', { name: 'Your plan' })).toHaveCount(0);
 
   const amount = page.getByLabel('Amount (USD)');
+  const rows = page.getByRole('list', { name: / entries$/ }).getByRole('listitem');
   await amount.fill('0.10');
   await page.getByRole('button', { name: 'Save entry' }).click();
-  await expect(page.getByRole('listitem')).toHaveCount(1);
+  await expect(rows).toHaveCount(1);
   await amount.fill('0.20');
   await page.getByRole('button', { name: 'Save entry' }).click();
-  await expect(page.getByRole('listitem')).toHaveCount(2);
-  await expect(page.getByRole('listitem').filter({ hasText: '−$0.10' })).toBeVisible();
-  await expect(page.getByRole('listitem').filter({ hasText: '−$0.20' })).toBeVisible();
+  await expect(rows).toHaveCount(2);
+  await expect(rows.filter({ hasText: '−$0.10' })).toBeVisible();
+  await expect(rows.filter({ hasText: '−$0.20' })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('listitem')).toHaveCount(2);
+  await expect(rows).toHaveCount(2);
 });
 
 test('Backup & settings replaces the workspace, retains drafts, and returns keyboard focus', async ({ page }) => {
@@ -94,6 +95,55 @@ for (const width of [320, 1280]) {
         return control.getBoundingClientRect().top - text.getBoundingClientRect().bottom - outlineClearance;
       }), outlineWidth + await amount.evaluate((control) => parseFloat(getComputedStyle(control).outlineOffset)));
     expect(Math.min(...gaps)).toBeGreaterThanOrEqual(2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([]);
+  });
+}
+
+for (const width of [320, 1280]) {
+  test(`review views fit, reconcile, and pass accessibility checks at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/');
+    const amount = page.getByLabel('Amount (USD)');
+    const rows = page.getByRole('list', { name: / entries$/ }).getByRole('listitem');
+    await amount.fill('12.50+7.50');
+    await expect(page.getByText('Total $20.00')).toBeVisible();
+    await page.getByRole('button', { name: 'Save entry' }).click();
+    await expect(rows).toHaveCount(1);
+    await amount.fill('5');
+    await page.locator('#entry-category').selectOption({ label: 'Dining' });
+    await page.getByRole('button', { name: 'Save entry' }).click();
+    await expect(rows).toHaveCount(2);
+
+    await page.getByRole('button', { name: /^Dining: \$5\.00/ }).click();
+    await expect(rows).toHaveCount(1);
+    await expect(page.getByText(/Showing 1 of 2 entries/)).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([]);
+    await page.getByRole('button', { name: 'Clear filters' }).click();
+
+    await page.getByRole('button', { name: 'Calendar', exact: true }).click();
+    await expect(page.getByRole('list', { name: /^Days in / }).getByRole('button', { name: /2 entries$/ })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([]);
+
+    await page.getByRole('button', { name: 'Outlook', exact: true }).click();
+    const expected = page.getByRole('form', { name: 'Add expected item' });
+    await expected.getByLabel('Name').fill('Synthetic rent');
+    await expected.getByLabel('Amount (USD)').fill('900');
+    await expected.getByRole('button', { name: 'Add expected item' }).click();
+    await expect(page.getByRole('button', { name: /^Record Synthetic rent/ })).toBeVisible();
+    await page.locator('#allowance-amount').fill('150');
+    await page.getByRole('button', { name: 'Save everyday spending' }).click();
+    await expect(page.getByText('Partial estimate')).toBeVisible();
+    await page.getByRole('button', { name: /^Record Synthetic rent/ }).click();
+    await expect(page.getByLabel('Actual amount')).toBeFocused();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([]);
+    await page.getByRole('button', { name: 'Cancel' }).click();
+
+    await page.getByRole('button', { name: 'Year', exact: true }).click();
+    await expect(page.getByRole('heading', { name: / recorded and projected net$/ })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([]);
   });

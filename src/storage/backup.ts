@@ -1,10 +1,14 @@
 import { z } from 'zod';
-import { validateLedgerDataset, type LedgerDataset } from '../domain/ledger';
+import { validateLedgerDataset, type LedgerDataset, type LedgerPreference } from '../domain/ledger';
+import { ACTIVE_TRIP_KEY } from '../domain/ledgerReview';
 import { CALCULATION_VERSION, planSchema, type Plan } from '../domain/plan';
 import { connectDatabase, StorageError } from './database';
 import type { PlanRepository } from './repository';
 
 export const MAX_BACKUP_BYTES = 5 * 1024 * 1024;
+
+/** Per-device UI state such as trip mode never leaves the device or arrives through a restore. */
+const portablePreference = (preference: LedgerPreference) => preference.key !== ACTIVE_TRIP_KEY;
 
 const supportedCalculationVersion = z.enum(['scaffold-1', 'income-1', CALCULATION_VERSION]);
 
@@ -61,7 +65,7 @@ export interface BackupRevision {
   ledgerFingerprint?: string;
 }
 
-const ledgerStores = ['categories', 'tags', 'transactions', 'preferences'] as const;
+const ledgerStores = ['categories', 'tags', 'transactions', 'preferences', 'expectations'] as const;
 type LedgerStoreReader = { objectStore(name: typeof ledgerStores[number]): { getAll(): Promise<unknown[]> } };
 
 // Ordinary ledger writes do not bump the restore generation, so compare stored rows as well.
@@ -80,12 +84,13 @@ export async function readPersistedSnapshot(databaseName = 'wealthflow'): Promis
   const database = await connectDatabase(databaseName);
   try {
     const transaction = database.transaction(['plans', ...ledgerStores], 'readonly');
-    const [storedPlan, categories, tags, transactions, preferences] = await Promise.all([
+    const [storedPlan, categories, tags, transactions, preferences, expectations] = await Promise.all([
       transaction.objectStore('plans').get('baseline'),
       transaction.objectStore('categories').getAll(),
       transaction.objectStore('tags').getAll(),
       transaction.objectStore('transactions').getAll(),
       transaction.objectStore('preferences').getAll(),
+      transaction.objectStore('expectations').getAll(),
     ]);
     await transaction.done;
     const plan = storedPlan === undefined ? undefined : planSchema.safeParse(storedPlan);
@@ -95,7 +100,10 @@ export async function readPersistedSnapshot(databaseName = 'wealthflow'): Promis
     return {
       ...(plan?.success ? { plan: plan.data } : {}),
       planUnreadable: plan !== undefined && !plan.success,
-      ledger: validateLedgerDataset({ categories, tags, transactions, preferences }),
+      ledger: validateLedgerDataset({
+        categories, tags, transactions, preferences: preferences.filter(portablePreference),
+        ...(expectations.length ? { expectations } : {}),
+      }),
     };
   } finally { database.close(); }
 }
@@ -272,7 +280,7 @@ export async function restoreBackupDocument(
   }
   const database = await connectDatabase(databaseName);
   try {
-    const stores = ['plans', 'categories', 'tags', 'transactions', 'preferences', 'metadata'] as const;
+    const stores = ['plans', 'categories', 'tags', 'transactions', 'preferences', 'expectations', 'metadata'] as const;
     const transaction = database.transaction(stores, 'readwrite');
     try {
       const planStore = transaction.objectStore('plans');
@@ -294,11 +302,13 @@ export async function restoreBackupDocument(
           transaction.objectStore('tags').clear(),
           transaction.objectStore('transactions').clear(),
           transaction.objectStore('preferences').clear(),
+          transaction.objectStore('expectations').clear(),
         ]);
         for (const category of backup.ledger.categories) await transaction.objectStore('categories').put(category);
         for (const tag of backup.ledger.tags) await transaction.objectStore('tags').put(tag);
         for (const entry of backup.ledger.transactions) await transaction.objectStore('transactions').put(entry);
-        for (const preference of backup.ledger.preferences) await transaction.objectStore('preferences').put(preference);
+        for (const preference of backup.ledger.preferences.filter(portablePreference)) await transaction.objectStore('preferences').put(preference);
+        for (const expectation of backup.ledger.expectations ?? []) await transaction.objectStore('expectations').put(expectation);
         await metadata.put({ key: 'generation', value: marker.value + 1 });
       }
       await transaction.done;

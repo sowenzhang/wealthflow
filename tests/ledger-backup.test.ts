@@ -94,6 +94,19 @@ describe('version 2 backups', () => {
     expect(snapshot.ledger.transactions).toEqual(ledger().transactions.map((entry) => expect.objectContaining({ id: entry.id })));
   });
 
+  it('keeps device-only trip mode out of exports and restores', async () => {
+    const name = crypto.randomUUID();
+    const ledgerRepository = createLedgerRepository(name);
+    const data = { ...ledger(), tags: [{ id: 'trip-1', name: 'Synthetic trip', kind: 'trip' as const, archived: false }],
+      preferences: [{ key: 'active-trip', value: 'trip-1' }, { key: 'income-confirmed-zero:2027-01', value: 'true' }] };
+    await ledgerRepository.replaceDataset(data);
+    expect((await readPersistedSnapshot(name)).ledger.preferences.map((preference) => preference.key)).toEqual(['income-confirmed-zero:2027-01']);
+
+    const revision = await captureBackupRevision(['ledger'], name);
+    await restoreBackupDocument(serializeBackupV2({ ledger: data }, exportedAt), { plan: createPlanRepository(name), ledger: ledgerRepository }, revision, name);
+    expect((await ledgerRepository.load()).preferences.map((preference) => preference.key)).toEqual(['income-confirmed-zero:2027-01']);
+  });
+
   it('replaces plan and ledger atomically only against the previewed revision', async () => {
     const name = crypto.randomUUID();
     const planRepository = createPlanRepository(name);

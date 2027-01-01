@@ -40,7 +40,7 @@ describe('account-free bookkeeping workspace', () => {
     await user.type(amount, '0.10{Enter}{Enter}');
     await waitFor(() => { expect(amount).toBeEnabled(); expect(amount).toHaveValue(''); });
     await user.type(amount, '0.20{Enter}');
-    expect(await screen.findByText('$0.30')).toBeInTheDocument();
+    expect(await within(screen.getByLabelText('January 2027 recorded totals')).findByText('$0.30')).toBeInTheDocument();
     expect((await repository.load()).transactions).toHaveLength(2);
   });
 
@@ -68,15 +68,15 @@ describe('account-free bookkeeping workspace', () => {
     await user.type(screen.getByLabelText('Description (optional)'), 'Synthetic lunch');
     await user.click(screen.getByRole('button', { name: 'Save entry' }));
 
-    const row = await screen.findByRole('listitem');
+    const row = await within(await screen.findByRole('list', { name: 'January 2027 entries' })).findByRole('listitem');
     await user.click(within(row).getByRole('button', { name: 'Edit Synthetic lunch' }));
     await user.clear(screen.getByLabelText('Amount (USD)'));
     await user.type(screen.getByLabelText('Amount (USD)'), '19.50');
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
-    expect(await screen.findByText('−$19.50')).toBeInTheDocument();
-    await user.click(within(screen.getByRole('listitem')).getByRole('button', { name: 'Delete Synthetic lunch' }));
+    expect(await within(screen.getByRole('list', { name: 'January 2027 entries' })).findByText('−$19.50')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Delete Synthetic lunch' }));
     await user.click(await screen.findByRole('button', { name: 'Undo' }));
-    expect(await screen.findByText('−$19.50')).toBeInTheDocument();
+    expect(await within(await screen.findByRole('list', { name: 'January 2027 entries' })).findByText('−$19.50')).toBeInTheDocument();
     expect((await repository.load()).transactions).toHaveLength(1);
   });
 
