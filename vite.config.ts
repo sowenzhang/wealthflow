@@ -77,7 +77,7 @@ export default defineConfig({
         skipWaiting: false,
         globPatterns: ['**/*.{js,css,html}'],
         navigateFallback: 'index.html',
-        navigateFallbackAllowlist: [/^\/app\/(?:index\.html)?$/],
+        navigateFallbackAllowlist: [/^\/app\/(?:index\.html)?(?:\?install=1)?$/],
         runtimeCaching: [],
       },
       devOptions: { enabled: false },

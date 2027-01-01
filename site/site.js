@@ -52,6 +52,7 @@ if (dialog && typeof dialog.showModal === 'function' && previews.length) {
   next.addEventListener('click', () => show(selected + 1));
   zoom.addEventListener('click', () => setZoom(zoom.getAttribute('aria-pressed') !== 'true'));
   dialog.addEventListener('keydown', (event) => {
+    if (area.classList.contains('zoomed') && area.contains(event.target)) return;
     if (event.key === 'ArrowLeft') show(selected - 1);
     else if (event.key === 'ArrowRight') show(selected + 1);
     else return;
@@ -81,7 +82,8 @@ if (installLinks.length) {
     installPrompt = undefined;
     try {
       await prompt.prompt();
-      await prompt.userChoice;
+      const choice = await prompt.userChoice;
+      if (choice.outcome === 'accepted') window.location.assign(link.href);
     } catch {
       window.location.assign(link.href);
     }

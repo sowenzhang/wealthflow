@@ -59,6 +59,9 @@ test('public pages are indexable and lead to the private app', async ({ page }) 
   const sitemap = await (await page.request.get('/sitemap.xml')).text();
   expect(sitemap).toContain('https://wealthflow.minibreaks.io/privacy/');
   expect(sitemap).not.toContain('https://wealthflow.minibreaks.io/app/');
+  const robots = await (await page.request.get('/robots.txt')).text();
+  expect(robots).toContain('Allow: /');
+  expect(robots).not.toContain('Disallow: /app/');
 });
 
 test('the demo previews surround the hero and open a centered, keyboard-accessible viewer', async ({ page }) => {
@@ -71,6 +74,9 @@ test('the demo previews surround the hero and open a centered, keyboard-accessib
   await bookkeeping.click();
   const viewer = page.getByRole('dialog');
   await expect(viewer).toBeVisible();
+  await expect(page.locator('body')).toHaveCSS('position', 'static');
+  await expect(page.locator('body')).toHaveCSS('overflow', 'hidden');
+  expect((await page.locator('body').boundingBox())!.width).toBeGreaterThan(1000);
   await expect(viewer.getByRole('heading', { name: 'Bookkeeping' })).toBeVisible();
   await expect(viewer.getByRole('button', { name: 'Close preview' })).toBeFocused();
   const accessibility = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
@@ -81,6 +87,13 @@ test('the demo previews surround the hero and open a centered, keyboard-accessib
   await expect.poll(() => viewer.locator('img').evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth > 0)).toBe(true);
   await viewer.getByRole('button', { name: 'Zoom in' }).click();
   await expect(viewer.getByRole('button', { name: 'Zoom out' })).toHaveAttribute('aria-pressed', 'true');
+  const area = viewer.getByRole('region', { name: 'Screenshot; scroll to inspect when zoomed' });
+  await area.focus();
+  const beforeRight = await area.evaluate((element) => element.scrollLeft);
+  await area.press('ArrowRight');
+  await expect.poll(() => area.evaluate((element) => element.scrollLeft)).toBeGreaterThan(beforeRight);
+  await expect(viewer.getByRole('heading', { name: 'Savings Plan' })).toBeVisible();
+  await expect(viewer.getByRole('button', { name: 'Zoom out' })).toHaveAttribute('aria-pressed', 'true');
   await viewer.getByRole('button', { name: 'Zoom out' }).click();
   await expect(viewer.getByRole('button', { name: 'Zoom in' })).toHaveAttribute('aria-pressed', 'false');
   await viewer.getByRole('button', { name: 'Next preview' }).press('ArrowRight');
@@ -89,6 +102,7 @@ test('the demo previews surround the hero and open a centered, keyboard-accessib
   await expect(page.getByRole('figure', { name: 'Wealth Flow preview' })).toHaveCSS('transition-duration', '0s');
   await page.keyboard.press('Escape');
   await expect(viewer).toBeHidden();
+  await expect(page.locator('body')).not.toHaveCSS('overflow', 'hidden');
   await expect(bookkeeping).toBeFocused();
   await page.setViewportSize({ width: 320, height: 800 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
@@ -143,6 +157,25 @@ test('the homepage uses the browser install prompt when offered', async ({ page 
   await page.getByRole('link', { name: 'Install for offline use' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-prompt-called', 'true');
   await expect(page).toHaveURL('http://127.0.0.1:4285/');
+});
+
+test('an accepted homepage installation opens the app and prepares it for offline launch', async ({ page, context }) => {
+  await page.goto('/');
+  await page.evaluate(() => {
+    const event = new Event('beforeinstallprompt', { cancelable: true });
+    Object.defineProperties(event, {
+      prompt: { value: () => Promise.resolve() },
+      userChoice: { value: Promise.resolve({ outcome: 'accepted' }) },
+    });
+    window.dispatchEvent(event);
+  });
+  await page.getByRole('link', { name: 'Install for offline use' }).click();
+  await expect(page).toHaveURL(/\/app\/\?install=1$/);
+  await expect(page.getByText(/Offline reopening ready/)).toBeVisible();
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Offline & installation' })).toBeVisible();
+  await expect(page.getByText(/Offline.*Offline reopening ready/)).toBeVisible();
 });
 
 test('Chromium reports the homepage and app as installable', async ({ page }) => {

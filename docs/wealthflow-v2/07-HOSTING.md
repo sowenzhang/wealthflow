@@ -2,7 +2,7 @@
 
 ## Recommended deployment
 
-Proposed address https://wealthflow.minibreaks.io/ with a link from MiniBreaks. Serve the static production build with the public page at `/`, privacy guidance at `/privacy/`, and the application at `/app/`. The public page links to the app manifest and offers installation; when a prompt is unavailable it opens installation instructions inside `/app/`. No ongoing developer process, account service or financial API is required. Keep development and production data separate. Confirm DNS, TLS, hosting ownership, distribution rights and dependency notices before going live. No deployment has been performed.
+Proposed address https://wealthflow.minibreaks.io/ with a link from MiniBreaks. Serve the static production build with the public page at `/`, privacy guidance at `/privacy/`, and the application at `/app/`. The public page links to the app manifest and offers installation; when a prompt is unavailable or accepted it opens `/app/` so its offline assets can be prepared. Allow crawlers to read the app's `noindex` directive; the sitemap lists only public pages. No ongoing developer process, account service or financial API is required. Keep development and production data separate. Confirm DNS, TLS, hosting ownership, distribution rights and dependency notices before going live. No deployment has been performed.
 
 **Public beta blocked:** although the application no longer imposes a 5 MiB backup limit, export and restore still process whole documents in memory. Full-capacity recovery on constrained devices has not been demonstrated. Local preview and simulated browser tests are not evidence of live HTTPS hosting, installation on physical devices, or production server-log privacy.
 
