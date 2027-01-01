@@ -6,7 +6,7 @@ import { StorageError } from './database';
 /**
  * A private, device-only activity log: what the user did and what went wrong, kept as one rolling
  * segment per local day. It never leaves the device, is not part of backups, and by design holds no
- * amounts, names, notes or dates of records — only event names, entry types, counts and error details.
+ * amounts, names, notes or dates of records — only allowlisted event and diagnostic categories.
  */
 export type ActivityLevel = 'action' | 'warning' | 'error';
 export type ActivityDetail = Record<string, string | number | boolean>;
@@ -20,7 +20,7 @@ export interface ActivityEntry {
   level: ActivityLevel;
   event: string;
   detail?: ActivityDetail;
-  error?: { name: string; message?: string; stack?: string };
+  error?: { name: string };
 }
 
 /** The owner capped retention at 3 days. */
@@ -37,10 +37,8 @@ interface ActivitySchema extends DBSchema {
 
 export interface ActivityLog {
   action(event: string, detail?: ActivityDetail): void;
-  /** Records a failed action with its reason; private names and amounts are removed from the message. */
+  /** Records a failed action without copying the exception's text or stack. */
   failure(event: string, cause: unknown, detail?: ActivityDetail): void;
-  /** Names the user typed (tags, categories, accounts…) that must never appear in a message, grouped by source. */
-  setPrivateTerms(source: string, terms: readonly string[]): void;
   list(): Promise<ActivityEntry[]>;
   clear(): Promise<void>;
   retention(): Promise<RetentionDays>;
@@ -69,55 +67,80 @@ export function amountSign(value: string | number | undefined): AmountSign {
   return number > 0 ? 'positive' : number < 0 ? 'negative' : 'zero';
 }
 
-const AMOUNT = /(?:[-−]\s?)?[$€£¥]\s?[-−]?[\d,]+(?:\.\d+)?|[-−]?\b\d{1,3}(?:,\d{3})+(?:\.\d+)?\b|[-−]?\b\d+\.\d+\b/g;
-
-/**
- * Keeps a message readable for troubleshooting while removing private values: names the user typed
- * become “[name]” (ignoring case), quoted text becomes “…”, dates become “[date]”, and amounts become
- * their sign. Bare whole numbers are kept: Wealthflow's messages use them only for counts and limits.
- */
-export function redact(text: string, privateTerms: readonly string[] = [], limit = 500) {
-  let result = text;
-  const terms = [...new Set(privateTerms.map((item) => item.trim()).filter((item) => item.length > 1))].sort((first, second) => second.length - first.length);
-  for (const term of terms) result = result.replace(new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '[name]');
-  return result
-    .replace(/[“"‘][^“”"‘’]{1,200}[”"’]/g, '“…”')
-    .replace(/\b\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z?)?\b/g, '[date]')
-    .replace(/\b\d{4}-\d{2}\b(?!-)/g, '[month]')
-    .replace(AMOUNT, (match) => /[-−]/.test(match) ? '[negative number]' : '[positive number]')
-    .slice(0, limit);
-}
-
 /** Classes are checked directly because a production build renames them. */
 function errorName(cause: Error | DOMException) {
   if (cause instanceof PlanInputError) return 'PlanInputError';
   if (cause instanceof StorageError) return 'StorageError';
   if (cause instanceof ZodError) return 'ZodError';
-  return /^[A-Za-z]{1,40}$/.test(cause.name) ? cause.name : 'Error';
+  if (cause instanceof TypeError) return 'TypeError';
+  if (cause instanceof RangeError) return 'RangeError';
+  if (cause instanceof SyntaxError) return 'SyntaxError';
+  if (cause instanceof DOMException) {
+    return ['AbortError', 'ConstraintError', 'InvalidStateError', 'NotAllowedError', 'QuotaExceededError', 'VersionError']
+      .includes(cause.name) ? cause.name : 'DOMException';
+  }
+  return 'Error';
 }
 
 const isRefusal = (cause: Error | DOMException) => cause instanceof PlanInputError || cause instanceof StorageError
   || cause instanceof ZodError || cause.name === 'ConstraintError' || Object.getPrototypeOf(cause) === Error.prototype;
 
 /**
- * Keeps the reason for a failure with private values removed. Expected refusals (validation, conflicts,
- * duplicates, plain `Error` messages written for the user) are warnings; anything else — and anything
- * reported as `unexpected`, such as an uncaught error or a crashed screen — is an error with a
- * shortened stack. It never throws, even for unusual thrown values.
+ * Records only a fixed error category. Exception messages, names and stacks can contain arbitrary
+ * financial data, even when they originate from the browser rather than a user-visible input.
  */
-export function describeFailure(cause: unknown, privateTerms: readonly string[] = [], unexpected = false): { level: ActivityLevel; error: NonNullable<ActivityEntry['error']> } {
+export function describeFailure(cause: unknown, unexpected = false): { level: ActivityLevel; error: NonNullable<ActivityEntry['error']> } {
   try {
     if (cause instanceof Error || cause instanceof DOMException) {
       const name = errorName(cause);
-      const message = redact(String(cause.message), privateTerms);
-      if (!unexpected && isRefusal(cause)) return { level: 'warning', error: { name, message } };
-      const stack = typeof cause.stack === 'string' && cause.stack ? redact(cause.stack, privateTerms, 2000) : undefined;
-      return { level: 'error', error: { name, message, ...(stack ? { stack } : {}) } };
+      return { level: !unexpected && isRefusal(cause) ? 'warning' : 'error', error: { name } };
     }
-    return { level: 'error', error: { name: typeof cause, message: typeof cause === 'string' ? redact(cause, privateTerms) : 'A non-error value was thrown.' } };
+    return { level: 'error', error: { name: 'NonError' } };
   } catch {
-    return { level: 'error', error: { name: 'Error', message: 'The failure could not be described.' } };
+    return { level: 'error', error: { name: 'Error' } };
   }
+}
+
+const EVENTS = new Set([
+  'app.open', 'app.exception', 'app.unhandled-rejection', 'app.crash',
+  'navigate.workspace', 'navigate.page', 'navigate.ledger-view', 'navigate.planning-tab', 'navigate.flow-mode',
+  'ledger.load', 'entry.add', 'entry.edit', 'entry.delete', 'entry.restore', 'entry.split', 'entry.split-undo',
+  'income.confirm-zero', 'category.save', 'tag.create', 'tag.save', 'tag.delete', 'trip.change',
+  'outlook.save', 'occurrence.record', 'occurrence.record-undo', 'occurrence.link', 'occurrence.unlink',
+  'occurrence.skip', 'expectation.save', 'expectation.delete', 'backup.export', 'backup.inspect', 'backup.restore',
+  'plan.load', 'plan.save', 'plan.export', 'plan.inspect', 'plan.restore', 'plan.reset', 'reserve.copy',
+  'reserve.undo', 'log.retention', 'log.download',
+]);
+
+const DETAIL_VALUES: Record<string, readonly string[]> = {
+  type: ['income', 'expense', 'refund', 'transfer'],
+  kind: ['income', 'expense', 'trip', 'project', 'vehicle', 'general'],
+  amount: ['positive', 'negative', 'zero', 'not a number'],
+  category: ['chosen', 'missing', 'none needed'],
+  date: ['chosen', 'missing'],
+  mode: ['ledger', 'combined', 'available', 'create', 'update'],
+  result: ['saved', 'download', 'cancelled'],
+  from: ['bookkeeping', 'planning', 'flow', 'workspace', 'settings', 'help', 'activity'],
+  to: ['bookkeeping', 'planning', 'flow', 'workspace', 'settings', 'help', 'activity',
+    'ledger', 'calendar', 'categories', 'tags', 'outlook', 'year', 'projection', 'accounts', 'income',
+    'transfers', 'purchases', 'recorded', 'planned'],
+  workspace: ['bookkeeping', 'planning', 'flow'],
+  page: ['workspace', 'settings', 'help', 'activity'],
+  app: ['installed'],
+  stage: ['read', 'first save of an empty plan', 'refresh after the change was saved', 'refresh after the restore was saved'],
+  source: ['file picker'],
+  recurrence: ['once', 'weekly', 'biweekly', 'monthly', 'semimonthly', 'per-paycheck'],
+};
+const BOOLEAN_DETAILS = new Set(['addedAmounts', 'otherMonth', 'split', 'archived', 'isNew', 'tripDates', 'plan']);
+
+function safeDetail(detail: ActivityDetail | undefined): ActivityDetail | undefined {
+  if (!detail) return undefined;
+  const safe: ActivityDetail = {};
+  for (const [key, value] of Object.entries(detail)) {
+    if (typeof value === 'string' && Object.hasOwn(DETAIL_VALUES, key) && DETAIL_VALUES[key].includes(value)) safe[key] = value;
+    else if (typeof value === 'boolean' && BOOLEAN_DETAILS.has(key)) safe[key] = value;
+  }
+  return safe;
 }
 
 export function isRetention(value: unknown): value is RetentionDays {
@@ -131,19 +154,21 @@ export function formatLogFile(entries: readonly ActivityEntry[]) {
 }
 
 export function createActivityLog(databaseName = 'wealthflow', now: () => Date = () => new Date()): ActivityLog {
-  let database: Promise<IDBPDatabase<ActivitySchema> | undefined> | undefined;
+  let database: Promise<IDBPDatabase<ActivitySchema>> | undefined;
   let prunedDay = '';
   let queue: Promise<unknown> = Promise.resolve();
-  const privateTerms = new Map<string, readonly string[]>();
-
-  const open = () => database ??= openDB<ActivitySchema>(`${databaseName}-activity`, 1, {
-    upgrade(db) {
-      const entries = db.createObjectStore('entries', { keyPath: 'seq', autoIncrement: true });
-      entries.createIndex('by-day', 'day');
-      db.createObjectStore('settings', { keyPath: 'key' });
+  const open = () => database ??= openDB<ActivitySchema>(`${databaseName}-activity`, 2, {
+    upgrade(db, oldVersion, _newVersion, transaction) {
+      if (oldVersion < 1) {
+        const entries = db.createObjectStore('entries', { keyPath: 'seq', autoIncrement: true });
+        entries.createIndex('by-day', 'day');
+        db.createObjectStore('settings', { keyPath: 'key' });
+      } else if (oldVersion < 2) {
+        transaction.objectStore('entries').clear();
+      }
     },
     blocking(_current, _blocked, event) { if (event.target instanceof IDBDatabase) event.target.close(); },
-  }).catch(() => undefined);
+  });
 
   type Both = IDBPTransaction<ActivitySchema, ('entries' | 'settings')[], 'readwrite'>;
   const both = (db: IDBPDatabase<ActivitySchema>): Both => db.transaction(['entries', 'settings'], 'readwrite');
@@ -169,10 +194,10 @@ export function createActivityLog(databaseName = 'wealthflow', now: () => Date =
     while (cursor && extra > 0) { await cursor.delete(); extra -= 1; cursor = await cursor.continue(); }
   }
 
-  function enqueue<T>(work: (db: IDBPDatabase<ActivitySchema>) => Promise<T>): Promise<T | undefined> {
+  function enqueue<T>(work: (db: IDBPDatabase<ActivitySchema>) => Promise<T>): Promise<T> {
     const next = queue.then(async () => {
       const db = await open();
-      return db ? work(db) : undefined;
+      return work(db);
     });
     queue = next.catch(() => undefined);
     return next;
@@ -194,24 +219,17 @@ export function createActivityLog(databaseName = 'wealthflow', now: () => Date =
     }).catch(() => undefined);
   }
 
-  /** Detail values are chosen by the code, but strings are still redacted in case one carries typed text. */
-  function safeDetail(detail: ActivityDetail | undefined, terms: readonly string[]) {
-    if (!detail) return undefined;
-    return Object.fromEntries(Object.entries(detail).map(([key, value]) => [key, typeof value === 'string' ? redact(value, terms, 200) : value]));
-  }
-
   return {
     action(event, detail) {
-      try { record('action', event, safeDetail(detail, [...privateTerms.values()].flat())); } catch { /* logging never interrupts an action */ }
+      try { record('action', EVENTS.has(event) ? event : 'app.unknown', safeDetail(detail)); } catch { /* logging never interrupts an action */ }
     },
     failure(event, cause, detail) {
       try {
-        const terms = [...privateTerms.values()].flat();
-        const { level, error } = describeFailure(cause, terms, event.startsWith('app.'));
-        record(level, event, safeDetail(detail, terms), error);
+        const safeEvent = EVENTS.has(event) ? event : 'app.unknown';
+        const { level, error } = describeFailure(cause, safeEvent.startsWith('app.'));
+        record(level, safeEvent, safeDetail(detail), error);
       } catch { /* logging never interrupts an action */ }
     },
-    setPrivateTerms(source, terms) { privateTerms.set(source, [...terms]); },
     async list() {
       const entries = await enqueue(async (db) => {
         const transaction = both(db);
@@ -220,23 +238,21 @@ export function createActivityLog(databaseName = 'wealthflow', now: () => Date =
         await transaction.done;
         return all;
       });
-      return (entries ?? []).reverse();
+      return entries.reverse();
     },
     async clear() { await enqueue((db) => db.clear('entries')); },
     async retention() {
-      return (await enqueue(async (db) => readRetention({ get: (key) => db.get('settings', key) }))) ?? DEFAULT_RETENTION;
+      return enqueue(async (db) => readRetention({ get: (key) => db.get('settings', key) }));
     },
     async setRetention(days) {
       if (!isRetention(days)) throw new RangeError('Choose a supported number of days.');
       // One transaction: the new setting and the deletion it implies commit together or not at all.
-      const stored = await enqueue(async (db) => {
+      await enqueue(async (db) => {
         const transaction = both(db);
         await transaction.objectStore('settings').put({ key: 'retention-days', value: days });
         await prune(transaction, days);
         await transaction.done;
-        return true;
       });
-      if (!stored) throw new Error('This browser could not open the activity log storage.');
     },
     async flush() { await queue; },
   };
@@ -244,6 +260,6 @@ export function createActivityLog(databaseName = 'wealthflow', now: () => Date =
 
 /** A log that records nothing, for tests and contexts without a provider. */
 export const silentActivityLog: ActivityLog = {
-  action() {}, failure() {}, setPrivateTerms() {}, list: async () => [], clear: async () => {}, retention: async () => DEFAULT_RETENTION,
+  action() {}, failure() {}, list: async () => [], clear: async () => {}, retention: async () => DEFAULT_RETENTION,
   setRetention: async () => {}, flush: async () => {},
 };

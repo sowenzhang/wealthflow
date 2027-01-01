@@ -58,9 +58,9 @@ export function ReserveSnapshot({ ledger, today, plan, onOpenPlanning, planMessa
   const accountName = (value?: string) => value ? plan?.accounts.find((account) => account.accountId === value)?.name ?? 'Removed account' : 'Not set';
 
   return <details className="reserve-snapshot" open={Boolean(undo) || undefined}>
-    <summary>Estimate an essential reserve for Planning (optional)</summary>
-    <p>Planning can set aside a monthly essential reserve before counting money as unallocated. You can estimate it from months you have recorded. You choose the months and which categories count as essential. Nothing changes in Planning until you review and confirm the copy.</p>
-    {undo && <p className="ledger-status">Reserve copied to Planning: {formatCash(undo.after.monthlyEssentialReserveCents ?? 0)} a month.{' '}
+    <summary>Estimate an essential reserve for Savings Plan (optional)</summary>
+    <p>Savings Plan can set aside a monthly essential reserve before counting money as unallocated. You can estimate it from months you have recorded. You choose the months and which categories count as essential. Nothing changes in Savings Plan until you review and confirm the copy.</p>
+    {undo && <p className="ledger-status">Reserve copied to Savings Plan: {formatCash(undo.after.monthlyEssentialReserveCents ?? 0)} a month.{' '}
       <button type="button" ref={undoButton} className="text-button" aria-disabled={busy || undefined}
         onClick={() => { if (!busy) void onUndo(); }}>Undo reserve change</button></p>}
     {options.length === 0 ? <p className="field-help">No earlier months have records yet. Record at least one full month in Bookkeeping first.</p> : <div className="reserve-choices">
@@ -98,8 +98,8 @@ export function ReserveSnapshot({ ledger, today, plan, onOpenPlanning, planMessa
       <p>Included: {estimate.value.included.map((row) => `${row.category.name} ${formatSigned(row.cents)}`).join(' · ')}</p>
       <p>Excluded: {estimate.value.excluded.length ? `${estimate.value.excluded.map((row) => `${row.category.name} ${formatSigned(row.cents)}`).join(' · ')} (total ${formatSigned(estimate.value.excludedCents)})` : 'no other spending'}
         {'. '}Income is not used{estimate.value.transferCount > 0 ? `; ${estimate.value.transferCount} ${estimate.value.transferCount === 1 ? 'transfer is' : 'transfers are'} left out` : ''}.</p>
-      {!plan ? <div className="ledger-notice"><p>{planMessage ?? 'Open Planning to create a plan before copying an estimate.'}</p>
-        <button type="button" className="secondary" onClick={onOpenPlanning}>Open Planning</button></div> : <>
+      {!plan ? <div className="ledger-notice"><p>{planMessage ?? 'Open Savings Plan to create a plan before copying an estimate.'}</p>
+        <button type="button" className="secondary" onClick={onOpenPlanning}>Open Savings Plan</button></div> : <>
         {(needsDay || needsAccount) && <div className="reserve-plan-fields">
           {needsDay && <label htmlFor={`${id}-day`}>Reserve day of month
             <select id={`${id}-day`} value={day} onChange={(event) => setDay(event.target.value)}>
@@ -114,13 +114,13 @@ export function ReserveSnapshot({ ledger, today, plan, onOpenPlanning, planMessa
         </div>}
         {proposal?.error && <p className="field-help">{proposal.error}</p>}
         {proposal?.value && current && !review && <button type="button" className="secondary" aria-disabled={busy || undefined}
-          onClick={() => { if (!busy && plan) setReview(reserveChange(plan, proposal.value)); }}>Review copy to Planning</button>}
+          onClick={() => { if (!busy && plan) setReview(reserveChange(plan, proposal.value)); }}>Review copy to Savings Plan</button>}
       </>}
     </section>}
     {review && <section className="confirmation" aria-labelledby={`${id}-review`}>
       <h3 id={`${id}-review`} ref={reviewHeading} tabIndex={-1}>Review reserve change</h3>
       <table className="reserve-diff">
-        <caption className="visually-hidden">Planning settings before and after this copy</caption>
+        <caption className="visually-hidden">Savings Plan settings before and after this copy</caption>
         <thead><tr><th scope="col">Setting</th><th scope="col">Now</th><th scope="col">After copy</th></tr></thead>
         <tbody>
           <tr><th scope="row">Monthly essential reserve</th>
@@ -131,8 +131,8 @@ export function ReserveSnapshot({ ledger, today, plan, onOpenPlanning, planMessa
             <td>{accountName(review.afterFundingAccountId)}</td></tr>
         </tbody>
       </table>
-      <p>Only these settings change. Planning’s forecast will use the new reserve; your records are not changed. You can undo this afterwards.</p>
-      {planHasDrafts && <p className="error">Planning has unsaved changes. Save or discard them in Planning before copying, so nothing is lost.</p>}
+      <p>Only these settings change. The savings projection will use the new reserve; your records and Monthly Forecast are not changed. You can undo this afterwards.</p>
+      {planHasDrafts && <p className="error">Savings Plan has unsaved changes. Save or discard them there before copying, so nothing is lost.</p>}
       <div className="actions">
         <button type="button" aria-disabled={busy || planHasDrafts || undefined} onClick={async () => {
           if (busy || planHasDrafts) return;
@@ -140,7 +140,7 @@ export function ReserveSnapshot({ ledger, today, plan, onOpenPlanning, planMessa
             setReview(undefined);
             requestAnimationFrame(() => undoButton.current?.focus());
           }
-        }}>Copy to Planning</button>
+        }}>Copy to Savings Plan</button>
         <button type="button" className="secondary" onClick={() => setReview(undefined)}>Cancel</button>
       </div>
     </section>}

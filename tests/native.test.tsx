@@ -3,9 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isTauri } from '@tauri-apps/api/core';
 import { open, save } from '@tauri-apps/plugin-dialog';
-import { readTextFile, stat, writeTextFile } from '@tauri-apps/plugin-fs';
+import { readTextFile, writeTextFile } from '@tauri-apps/plugin-fs';
 import { exportBackupFile, selectNativeBackup } from '../src/platform/backupFiles';
-import { MAX_BACKUP_BYTES, serializeBackup } from '../src/storage/backup';
+import { serializeBackup } from '../src/storage/backup';
 import { OfflineSupport } from '../src/features/OfflineSupport';
 import { App } from '../src/App';
 import { createPlanRepository } from '../src/storage/repository';
@@ -14,7 +14,7 @@ import { openSettings } from './ui-helpers';
 
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: vi.fn(() => true) }));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn(), save: vi.fn() }));
-vi.mock('@tauri-apps/plugin-fs', () => ({ readTextFile: vi.fn(), writeTextFile: vi.fn(), stat: vi.fn() }));
+vi.mock('@tauri-apps/plugin-fs', () => ({ readTextFile: vi.fn(), writeTextFile: vi.fn() }));
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -24,12 +24,6 @@ beforeEach(() => {
   vi.mocked(save).mockResolvedValue(null);
   vi.mocked(writeTextFile).mockResolvedValue(undefined);
   vi.mocked(readTextFile).mockResolvedValue(serializeBackup(syntheticPlan(), '2028-02-01T00:00:00.000Z'));
-  vi.mocked(stat).mockResolvedValue({
-    size: 512, isFile: true, isDirectory: false, isSymlink: false,
-    mtime: null, atime: null, birthtime: null, readonly: false,
-    dev: null, ino: null, mode: null, nlink: null, uid: null, gid: null,
-    rdev: null, blksize: null, blocks: null, fileAttributes: null,
-  });
 });
 
 describe('native packaging boundary', () => {
@@ -60,11 +54,10 @@ describe('native packaging boundary', () => {
     expect(await exportBackupFile('synthetic backup', 'wealthflow-test.json')).toBe('cancelled');
     expect(await selectNativeBackup()).toBeNull();
     expect(writeTextFile).not.toHaveBeenCalled();
-    expect(stat).not.toHaveBeenCalled();
     expect(readTextFile).not.toHaveBeenCalled();
   });
 
-  it('supports an Android content URI and refuses oversized files before reading them', async () => {
+  it('supports an Android content URI and reads files larger than the former limit', async () => {
     vi.stubEnv('TAURI_ENV_PLATFORM', 'android');
     vi.mocked(open).mockResolvedValue('content://synthetic-provider/backup.json');
     expect(await selectNativeBackup()).toContain('"schemaVersion"');
@@ -72,10 +65,9 @@ describe('native packaging boundary', () => {
       filters: [{ name: 'JSON backup', extensions: ['application/json'] }],
     }));
     expect(readTextFile).toHaveBeenCalledWith('content://synthetic-provider/backup.json');
-    vi.mocked(stat).mockResolvedValue({ ...await stat('content://synthetic-provider/backup.json'), size: MAX_BACKUP_BYTES + 1 });
-    vi.mocked(readTextFile).mockClear();
-    await expect(selectNativeBackup()).rejects.toThrow('smaller than 5 MB');
-    expect(readTextFile).not.toHaveBeenCalled();
+    const largeText = 'x'.repeat(5 * 1024 * 1024 + 1);
+    vi.mocked(readTextFile).mockResolvedValue(largeText);
+    expect(await selectNativeBackup()).toHaveLength(largeText.length);
   });
 
   it('surfaces native write failures rather than returning success', async () => {

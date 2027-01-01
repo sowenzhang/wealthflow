@@ -5,7 +5,7 @@ for (const width of [1280, 360]) {
   test(`first-run guide stays usable and positioned at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 800 });
     await page.goto('/');
-    await page.getByRole('button', { name: 'Planning', exact: true }).click();
+    await page.getByRole('button', { name: 'Savings Plan', exact: true }).click();
     const guide = page.getByRole('dialog');
     await expect(guide).toBeVisible();
     await expect(page.getByText('Step 1 of 3: Set up accounts')).toBeVisible();
@@ -45,7 +45,7 @@ for (const width of [1280, 360]) {
     await expect(page.getByLabel('Account name')).toHaveValue('Synthetic draft');
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
     await page.reload();
-    await expect(page.getByRole('heading', { name: 'Your plan' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Your savings plan' })).toBeVisible();
     await expect(guide).toHaveCount(0);
     await page.getByRole('button', { name: 'Setup guide' }).click();
     await page.setViewportSize({ width: width === 360 ? 1280 : 360, height: 800 });

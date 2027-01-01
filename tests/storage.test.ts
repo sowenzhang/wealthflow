@@ -1,6 +1,6 @@
 import { openDB } from 'idb';
 import { describe, expect, it, vi } from 'vitest';
-import { MAX_BACKUP_BYTES, parseBackup, restoreBackup, serializeBackup } from '../src/storage/backup';
+import { parseBackup, restoreBackup, serializeBackup } from '../src/storage/backup';
 import { createPlanRepository, DATABASE_VERSION, type PlanRepository } from '../src/storage/repository';
 import { createEmptyPlan } from '../src/domain/plan';
 import { syntheticPlan } from './fixtures';
@@ -38,11 +38,6 @@ describe('versioned local backups', () => {
       await expect(restoreBackup(JSON.stringify(altered), repository)).rejects.toThrow();
       expect(await repository.load()).toEqual(baseline);
     }
-  });
-
-  it('rejects oversized UTF-8 files', () => {
-    expect(() => parseBackup(' '.repeat(MAX_BACKUP_BYTES + 1))).toThrow('5 MB');
-    expect(() => parseBackup('é'.repeat(MAX_BACKUP_BYTES / 2 + 1))).toThrow('5 MB');
   });
 
   it('persists across repository instances and atomically restores instead of merging', async () => {

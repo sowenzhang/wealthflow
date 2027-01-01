@@ -15,7 +15,7 @@
   --space-lg: 32px;
   --space-xl: 48px;
   --page-gutter: clamp(20px, 3vw, 48px);
-  --mobile-nav-height: 72px;
+  --mobile-nav-height: 96px;
   --z-navigation: 5;
 }
 * { box-sizing: border-box; }
@@ -293,6 +293,23 @@ main { max-width: 1280px; margin: 0 auto; }
 .ledger-form .ledger-tags, .ledger-form .field-help, .ledger-form .actions { grid-column: 1 / -1; }
 .ledger-form .field-help { margin: 0; }
 .ledger-form .actions { margin-top: 6px; }
+.entry-help, .income-batch { grid-column: 1 / -1; }
+.entry-help summary { color: var(--cobalt); cursor: pointer; }
+@media (min-width: 1000px) {
+  .ledger-layout-capture { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); grid-template-rows: min-content auto; gap: 24px; }
+  .ledger-layout-capture .ledger-main { display: contents; }
+  .ledger-layout-capture :is(.ledger-capture, .split-editor) { grid-column: 1; grid-row: 1; min-width: 0; }
+  .ledger-layout-capture .ledger-entries { grid-column: 2; grid-row: 1 / 3; }
+  .ledger-layout-capture .ledger-review { grid-column: 1; grid-row: 2; }
+  .ledger-form { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 12px; }
+  .ledger-form > .date-shortcuts { grid-column: 1 / 3; grid-row: 2; margin-top: 0; }
+  .ledger-form > label[for="entry-note"] { grid-column: 3 / 5; grid-row: 2; }
+  .ledger-form > .entry-help { grid-column: 1 / 3; }
+  .ledger-form > .actions { grid-column: 3 / 5; margin-top: 0; }
+  .bookkeeping .ledger-heading { margin-bottom: 12px; }
+  .bookkeeping .ledger-totals { margin-bottom: 12px; }
+  .bookkeeping .ledger-main { gap: 16px; }
+}
 .ledger-tags { display: flex; flex-wrap: wrap; gap: 4px 18px; }
 .ledger-tags legend { margin-bottom: 4px; }
 .ledger-tags .check-label { display: inline-flex; width: auto; max-width: 100%; min-width: 0; margin: 0; gap: 8px; }
@@ -662,7 +679,7 @@ button.danger:hover:not(:disabled) { background: #86311d; }
     padding: 8px max(8px, env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px));
     background: #fff; border-top: 1px solid var(--line);
   }
-  .workspace-tabs button { flex-direction: column; justify-content: center; gap: 4px; min-width: 0; min-height: 56px; padding: 8px 2px; font-size: 12px; white-space: nowrap; }
+  .workspace-tabs button { flex-direction: column; justify-content: center; gap: 4px; min-width: 0; min-height: 56px; padding: 8px 2px; font-size: 12px; white-space: normal; overflow-wrap: anywhere; line-height: 1.15; }
   .workspace-tabs .tab-count { display: none; }
   .workspace-tabs .draft-badge { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .workspace-tabs .tab-mobile-draft { display: block; font-size: 12px; color: var(--rust); }

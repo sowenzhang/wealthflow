@@ -1,17 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { openDB } from 'idb';
 import { PlanInputError } from '../src/domain/money';
 import {
-  amountSign, createActivityLog, describeFailure, formatLogFile, oldestKeptDay, redact, type ActivityEntry,
+  amountSign, createActivityLog, describeFailure, formatLogFile, oldestKeptDay, type ActivityEntry,
 } from '../src/storage/activityLog';
 
 describe('activity log privacy', () => {
-  it('keeps only the sign of amounts, hides typed names and quoted text, and keeps the reason readable', () => {
-    const text = redact('Could not save "Synthetic lunch" in Synthetic groceries: $18.50 and -$2.00 exceed −$1,234.56; 3 parts, 12.5 left',
-      ['Synthetic groceries', 'x']);
-    expect(text).toBe('Could not save “…” in [name]: [positive number] and [negative number] exceed [negative number]; 3 parts, [positive number] left');
-    expect(text).not.toMatch(/18|1,234|Synthetic/);
-  });
-
   it('reports the sign of a typed amount without the amount', () => {
     expect(amountSign('18.50')).toBe('positive');
     expect(amountSign('(4.00)')).toBe('negative');
@@ -21,23 +15,61 @@ describe('activity log privacy', () => {
     expect(amountSign('')).toBe('not a number');
   });
 
-  it('treats refusals as warnings and unexpected failures as errors with a redacted stack', () => {
+  it('treats refusals as warnings and records only fixed error categories', () => {
     expect(describeFailure(new PlanInputError('Enter an amount above $0.00.'))).toEqual({
-      level: 'warning', error: { name: 'PlanInputError', message: 'Enter an amount above [positive number].' },
+      level: 'warning', error: { name: 'PlanInputError' },
     });
     const crash = new TypeError('Cannot read Synthetic fund');
     crash.stack = 'TypeError: Cannot read Synthetic fund\n    at save (app.js:10:4)';
-    const failure = describeFailure(crash, ['Synthetic fund']);
+    const failure = describeFailure(crash);
     expect(failure.level).toBe('error');
-    expect(failure.error).toEqual({ name: 'TypeError', message: 'Cannot read [name]', stack: 'TypeError: Cannot read [name]\n    at save (app.js:10:4)' });
-    expect(describeFailure({ amount: 5 })).toEqual({ level: 'error', error: { name: 'object', message: 'A non-error value was thrown.' } });
+    expect(failure.error).toEqual({ name: 'TypeError' });
+    expect(describeFailure({ amount: 5 })).toEqual({ level: 'error', error: { name: 'NonError' } });
   });
 
-  it('hides names in any letter case and dates, and never throws while describing a failure', () => {
-    expect(redact('SYNTHETIC FUND starts 2027-03-01 in 2027-03', ['Synthetic fund'])).toBe('[name] starts [date] in [month]');
+  it('never throws while describing a hostile failure', () => {
     const hostile = new Error('x');
-    Object.defineProperty(hostile, 'message', { get() { throw new Error('boom'); } });
+    Object.defineProperty(hostile, 'name', { get() { throw new Error('boom'); } });
     expect(() => describeFailure(hostile)).not.toThrow();
+  });
+
+  it('does not persist arbitrary error text, stack, event names or detail values', async () => {
+    const log = createActivityLog(crypto.randomUUID());
+    const error = new TypeError('X 12345 Synthetic name');
+    error.stack = 'X 12345 Synthetic name';
+    log.failure('entry.add', error, { type: 'expense', amount: 'positive', note: 'X', category: '12345', revision: 12345 });
+    log.action('X 12345 Synthetic name', { to: 'X', bytes: 12345 });
+    await log.flush();
+    const entries = await log.list();
+    expect(entries[1]).toMatchObject({ event: 'entry.add', detail: { type: 'expense', amount: 'positive' }, error: { name: 'TypeError' } });
+    expect(entries[0].event).toBe('app.unknown');
+    expect(JSON.stringify(entries)).not.toMatch(/12345|Synthetic|"X"|stack|revision/);
+  });
+
+  it('deletes old potentially sensitive log entries on upgrade and preserves retention', async () => {
+    const name = crypto.randomUUID();
+    const db = await openDB(`${name}-activity`, 1, {
+      upgrade(database) {
+        const entries = database.createObjectStore('entries', { keyPath: 'seq', autoIncrement: true });
+        entries.createIndex('by-day', 'day');
+        database.createObjectStore('settings', { keyPath: 'key' });
+      },
+    });
+    await db.add('entries', { at: new Date().toISOString(), day: oldestKeptDay(new Date(), 1), level: 'error', event: 'entry.add', error: { message: 'Synthetic 12345' } });
+    await db.put('settings', { key: 'retention-days', value: 1 });
+    db.close();
+    const log = createActivityLog(name);
+    expect(await log.list()).toEqual([]);
+    expect(await log.retention()).toBe(1);
+  });
+
+  it('surfaces an unavailable log instead of presenting it as empty', async () => {
+    const name = crypto.randomUUID();
+    const newer = await openDB(`${name}-activity`, 3);
+    newer.close();
+    const log = createActivityLog(name);
+    await expect(log.list()).rejects.toMatchObject({ name: 'VersionError' });
+    await expect(log.retention()).rejects.toMatchObject({ name: 'VersionError' });
   });
 
   it('writes one JSON line per entry, oldest first, without internal keys', () => {
@@ -62,10 +94,10 @@ describe('activity log retention', () => {
     expect(await log.retention()).toBe(3);
     for (const day of [1, 2, 3, 4]) {
       now = new Date(2027, 0, day, 9);
-      log.action('entry.add', { day });
+      log.action('entry.add');
     }
     await log.flush();
-    expect((await log.list()).map((entry) => entry.detail?.day)).toEqual([4, 3, 2]);
+    expect((await log.list()).map((entry) => entry.day)).toEqual(['2027-01-04', '2027-01-03', '2027-01-02']);
 
     now = new Date(2027, 0, 6, 9);
     expect((await log.list()).map((entry) => entry.day)).toEqual(['2027-01-04']);
@@ -99,12 +131,12 @@ describe('activity log retention', () => {
     expect(await first.list()).toEqual([]);
   });
 
-  it('records crashes as errors with a stack even when the thrown error looks like a refusal', async () => {
+  it('records crashes as errors even when the thrown error looks like a refusal', async () => {
     const log = createActivityLog(crypto.randomUUID());
     log.failure('app.crash', new PlanInputError('Enter an amount.'));
     await log.flush();
     const [entry] = await log.list();
     expect(entry.level).toBe('error');
-    expect(entry.error?.stack).toBeTruthy();
+    expect(entry.error).toEqual({ name: 'PlanInputError' });
   });
 });

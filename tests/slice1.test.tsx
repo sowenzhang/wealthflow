@@ -15,12 +15,12 @@ describe('Slice 1 workflows', () => {
     await repository.save(baseline);
     render(<App repository={repository} today="2028-02-01" />);
     for (let attempt = 0; attempt < 3; attempt++) {
-      await user.click(await screen.findByRole('button', { name: 'Record paycheck' }));
+      await user.click(await screen.findByRole('button', { name: 'Adjust forecast paycheck' }));
       const amount = await screen.findByLabelText('Actual take-home pay (USD)');
       expect(amount).toHaveValue('3000.00');
       expect(amount).toHaveFocus();
       await user.click(screen.getByRole('button', { name: 'Cancel' }));
-      await waitFor(() => expect(screen.getByRole('button', { name: 'Record paycheck' })).toBeEnabled());
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Adjust forecast paycheck' })).toBeEnabled());
     }
     expect(await repository.load()).toEqual(baseline);
   });
@@ -42,7 +42,7 @@ describe('Slice 1 workflows', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Account saved');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Add account' })).toHaveFocus());
     expect(within(screen.getByRole('region', { name: 'Accounts' })).getByText('$1,250.29')).toBeInTheDocument();
-    await openSection(user, 'Income');
+    await openSection(user, 'Income Sources');
     await user.click(screen.getByRole('button', { name: 'Add income' }));
     await user.type(screen.getByLabelText('Income name'), 'Synthetic salary');
     await user.type(screen.getByLabelText('Usual take-home pay (USD)'), '3000');
@@ -50,7 +50,7 @@ describe('Slice 1 workflows', () => {
     await user.click(screen.getByRole('button', { name: 'Save income schedule' }));
     const totals = () => within(screen.getByLabelText('Income totals for 2027-07'));
     await waitFor(() => expect(totals().getAllByText('$6,000.00')).toHaveLength(2));
-    await user.click(screen.getByRole('button', { name: 'Record paycheck Synthetic salary 2027-07-15' }));
+    await user.click(screen.getByRole('button', { name: 'Adjust forecast paycheck Synthetic salary 2027-07-15' }));
     const actual = screen.getByLabelText('Actual take-home pay (USD)');
     expect(actual).toHaveValue('3000.00');
     expect(actual).toHaveFocus();
@@ -58,11 +58,11 @@ describe('Slice 1 workflows', () => {
     await user.type(actual, '3200');
     await user.click(screen.getByRole('button', { name: 'Save actual paycheck' }));
     await waitFor(() => expect(totals().getByText('$6,200.00')).toBeInTheDocument());
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Edit actual Synthetic salary 2027-07-15' })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Edit forecast paycheck Synthetic salary 2027-07-15' })).toHaveFocus());
     await user.click(screen.getByRole('button', { name: 'Pause Synthetic salary' }));
     await screen.findByRole('button', { name: 'Resume Synthetic salary' });
     expect(totals().getAllByText('$3,200.00')).toHaveLength(2);
-    expect(screen.queryByRole('button', { name: 'Record paycheck Synthetic salary 2027-07-31' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Adjust forecast paycheck Synthetic salary 2027-07-31' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Resume Synthetic salary' }));
     await waitFor(() => expect(totals().getByText('$6,200.00')).toBeInTheDocument());
     const saved = await repository.load();
@@ -71,7 +71,7 @@ describe('Slice 1 workflows', () => {
     expect(saved?.incomeSchedules[0].amountCents).toBe(300000);
     unmount();
     render(<App repository={createPlanRepository(databaseName)} today="2027-07-01" />);
-    await user.click(await screen.findByRole('button', { name: 'Record paycheck' }));
+    await user.click(await screen.findByRole('button', { name: 'Adjust forecast paycheck' }));
     expect(await screen.findByLabelText('Actual take-home pay (USD)')).toHaveValue('3000.00');
     expect(screen.getByText(/Scheduled for Jul 31, 2027/)).toBeInTheDocument();
   }, 15000);
@@ -81,20 +81,20 @@ describe('Slice 1 workflows', () => {
     const repository = createPlanRepository(crypto.randomUUID());
     await repository.save(syntheticPlan());
     render(<App repository={repository} today="2028-02-01" />);
-    await openSection(user, 'Income');
-    await user.click(await screen.findByRole('button', { name: 'Edit actual Income 2028-02-15' }));
+    await openSection(user, 'Income Sources');
+    await user.click(await screen.findByRole('button', { name: 'Edit forecast paycheck Income 2028-02-15' }));
     const amount = screen.getByLabelText('Actual take-home pay (USD)');
     await user.clear(amount);
     await user.type(amount, '3100');
     await user.click(screen.getByRole('button', { name: 'Save actual paycheck' }));
-    await screen.findByRole('button', { name: 'Edit actual Income 2028-02-15' });
+    await screen.findByRole('button', { name: 'Edit forecast paycheck Income 2028-02-15' });
     expect((await repository.load())?.paycheckActuals).toHaveLength(1);
     expect((await repository.load())?.paycheckActuals[0].amountCents).toBe(310000);
-    await user.click(screen.getByRole('button', { name: 'Edit actual Income 2028-02-15' }));
+    await user.click(screen.getByRole('button', { name: 'Edit forecast paycheck Income 2028-02-15' }));
     await user.click(screen.getByRole('button', { name: 'Revert to planned' }));
     expect((await repository.load())?.paycheckActuals).toHaveLength(1);
     await user.click(screen.getByRole('button', { name: 'Confirm revert' }));
-    await screen.findByRole('button', { name: 'Record paycheck Income 2028-02-15' });
+    await screen.findByRole('button', { name: 'Adjust forecast paycheck Income 2028-02-15' });
     expect((await repository.load())?.paycheckActuals).toEqual([]);
     expect((await repository.load())?.incomeSchedules[0].amountCents).toBe(300000);
   });
@@ -129,7 +129,7 @@ describe('Slice 1 workflows', () => {
     const repository = createPlanRepository(crypto.randomUUID());
     await repository.save(syntheticPlan());
     render(<App repository={repository} today="2028-02-01" />);
-    await openSection(user, 'Income');
+    await openSection(user, 'Income Sources');
     await user.click(await screen.findByRole('button', { name: 'Edit income Income' }));
     await user.type(screen.getByLabelText('Income name'), 'Synthetic renamed income');
     const usual = screen.getByLabelText('Usual take-home pay (USD)');

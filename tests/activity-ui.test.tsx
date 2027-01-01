@@ -43,7 +43,7 @@ describe('activity log (settings third level)', () => {
     const page = screen.getByRole('article', { name: 'Activity log' });
     expect(await within(page).findAllByText('Add an entry')).toHaveLength(2);
     expect(within(page).getByText('Delete an entry')).toBeInTheDocument();
-    expect(within(page).getByText('TypeError: Cannot store “…” of [positive number]')).toBeInTheDocument();
+    expect(within(page).getByText('TypeError')).toBeInTheDocument();
     expect(within(page).getByText(/type: expense · amount: positive/)).toBeInTheDocument();
     expect(page.textContent).not.toMatch(/18\.50|Synthetic/);
 

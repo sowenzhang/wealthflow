@@ -34,7 +34,7 @@ describe('Slice 0 interface', () => {
     const user = userEvent.setup();
     const repository = memoryRepository();
     render(<App repository={repository} />);
-    expect(await screen.findByRole('heading', { name: 'Your plan' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Your savings plan' })).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'Set up accounts' })).toBeInTheDocument();
     expect(screen.queryByText('Your pace.')).not.toBeInTheDocument();
     await openBackup(user);
@@ -57,7 +57,7 @@ describe('Slice 0 interface', () => {
     expect(screen.queryByRole('contentinfo')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Import plan JSON')).not.toBeInTheDocument();
     await act(async () => finishLoad(baseline));
-    expect(await screen.findByRole('heading', { name: 'Your plan' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Your savings plan' })).toBeInTheDocument();
     expect(screen.getByRole('contentinfo')).toBeInTheDocument();
   });
 

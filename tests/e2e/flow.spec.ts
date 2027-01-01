@@ -18,8 +18,8 @@ for (const width of [320, 1280]) {
     await page.getByRole('button', { name: 'Save entry' }).click();
     await expect(rows).toHaveCount(2);
 
-    await page.getByRole('button', { name: 'Flow', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Flow', level: 1 })).toBeVisible();
+    await page.getByRole('button', { name: 'Wealth Flow', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Wealth Flow', level: 1 })).toBeVisible();
     const table = page.getByRole('table', { name: /recorded money went/ });
     await expect(table.getByRole('row', { name: /Total sources/ })).toContainText('$25.00');
     await expect(table.getByRole('row', { name: /Total uses/ })).toContainText('$25.00');
@@ -34,8 +34,8 @@ for (const width of [320, 1280]) {
     await expect(page.getByRole('heading', { name: / entries$/ })).toBeFocused();
     await expect(rows).toHaveCount(1);
 
-    await page.getByRole('button', { name: 'Flow', exact: true }).click();
-    await page.getByText('Estimate an essential reserve for Planning (optional)').click();
+    await page.getByRole('button', { name: 'Wealth Flow', exact: true }).click();
+    await page.getByText('Estimate an essential reserve for Savings Plan (optional)').click();
     await axe(page);
     await page.getByRole('button', { name: 'Planned', exact: true }).click();
     await expect(page.getByText(/No saved plan yet/)).toBeVisible();

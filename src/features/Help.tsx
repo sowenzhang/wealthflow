@@ -16,13 +16,13 @@ export function Help({ onReturn, returnLabel = 'Back to your workspace' }: { onR
     </div>
     <section aria-labelledby="help-about">
       <h2 id="help-about">What Wealthflow is</h2>
-      <p>Wealthflow has independent Bookkeeping and Planning workspaces. Record income, expenses,
+      <p>Wealthflow has independent Bookkeeping and Savings Plan workspaces. Record income, expenses,
         refunds and transfers by hand in Bookkeeping; use categories and optional tags to explain context.
-        Planning keeps its own schedules, scenarios and contribution-only forecast.</p>
+        Savings Plan keeps its own schedules, scenarios and contribution-only forecast.</p>
       <ul>
         <li><strong>Bookkeeping:</strong> see monthly income, expenses after refunds and recorded net. Transfers do not change these totals.</li>
-        <li><strong>Planning:</strong> compare your scheduled contributions with a target you choose and see projected balances.</li>
-        <li><strong>Flow:</strong> see where a month’s recorded money went, and where the saved plan would send it. Both sides always add up to the same total.</li>
+        <li><strong>Savings Plan:</strong> compare your scheduled contributions with a target you choose and see projected balances.</li>
+        <li><strong>Wealth Flow:</strong> see where a month’s recorded money went, and where the saved plan would send it. Both sides always add up to the same total.</li>
       </ul>
     </section>
     <section aria-labelledby="help-boundaries">
@@ -48,24 +48,24 @@ export function Help({ onReturn, returnLabel = 'Back to your workspace' }: { onR
           Edit, repeat, split or delete entries later, and undo a recent deletion or split.</li>
         <li><strong>Review spending.</strong> Select a category bar or tag to filter the month. The month totals stay the same, and a
           filter summary shows the subset. Trip totals include every date, so bookings made before travel still count. Calendar shows
-          each day and a day-by-category table; Year shows recorded net for each month and whether income is confirmed.
+          each day and a day-by-category table; Yearly Review shows recorded net for each month and whether income is confirmed.
           Rename or archive categories and tags in Backup &amp; settings; past entries keep their totals. Deleting a tag removes it from its entries without changing any amounts.</li>
-        <li><strong>Look ahead with Outlook.</strong> Add expected income and bills with their schedule, then enter everyday spending still to
+        <li><strong>Look ahead with Monthly Forecast.</strong> Add expected income and bills with their schedule, then enter everyday spending still to
           come (or a monthly target). Record the actual amount, match an entry you already recorded, or skip a month; a recorded or matched
           item stops counting as expected. Tick both confirmations and enter spending to see a full projection; until then it is a
           partial estimate. The projection is a spending estimate, not a bank balance.</li>
-        <li><strong>See the flow.</strong> Flow draws a month’s income and net refunds on the left and category spending on the right.
+        <li><strong>See Wealth Flow.</strong> Wealth Flow draws a month’s income and net refunds on the left and category spending on the right.
           A remainder or an unfunded difference balances the two sides; transfers are left out. Select any row to see the entries behind it
           or open them in the ledger. Planned shows the saved plan’s month: only spendable money newly moved to savings counts as new saving.
-          You can also estimate an essential reserve from months you choose; it is copied to Planning only after you review it, and can be undone.</li>
-        <li><strong>Use Planning separately.</strong> Add the accounts and schedules needed for
+          You can also estimate an essential reserve from months you choose; it is copied to Savings Plan only after you review it, and can be undone.</li>
+        <li><strong>Use Savings Plan separately.</strong> Add the accounts and schedules needed for
           your projection. Bookkeeping does not require an account or a valid forecast.</li>
-        <li><strong>Add Income.</strong> Enter your usual take-home pay and paydays. Use
-          Record paycheck when a deposit arrives to replace that occurrence with its actual amount
-          and date, without changing future usual pay.</li>
+        <li><strong>Add Income Sources.</strong> Enter your usual take-home pay and paydays. Use
+          Adjust forecast paycheck to change one occurrence in the projection. It does not record a ledger entry
+          or update Monthly Forecast, and future usual pay is unchanged.</li>
         <li><strong>Plan Transfers.</strong> Choose the source, destination, amount, and cadence
           for each savings transfer. You can also link a transfer to every paycheck.</li>
-        <li><strong>Add Purchases if you invest.</strong> Enter asset reference prices and any
+        <li><strong>Add Recurring Investments if you invest.</strong> Enter asset reference prices and any
           existing holdings, then choose the funding account, destination, amount, timing, and
           fractional or whole-unit purchases. A buy from already-funded brokerage cash is not
           counted as a second savings contribution.</li>
@@ -78,7 +78,7 @@ export function Help({ onReturn, returnLabel = 'Back to your workspace' }: { onR
           apply them.</li>
       </ol>
       <p className="field-help">Switching workspaces keeps unfinished editors in this session.
-        Projections use saved Planning inputs only; reload discards unsaved drafts and unapplied scenarios.</p>
+        Projections use saved Savings Plan inputs only; reload discards unsaved drafts and unapplied scenarios.</p>
     </section>
     <section className="help-note" aria-labelledby="help-assumptions">
       <h2 id="help-assumptions">Read forecasts as estimates, not promises</h2>
@@ -86,7 +86,7 @@ export function Help({ onReturn, returnLabel = 'Back to your workspace' }: { onR
         growth. Hypothetical returns are optional and entered by you; they change both future purchase
         prices and ending values.</p>
       <p>Recorded net is spending-based and does not predict a bank balance. Without an essential-expense
-        reserve, remaining Planning income is <strong>unallocated before living
+        reserve, remaining Savings Plan income is <strong>unallocated before living
         expenses</strong>, not safe to spend. With a reserve, it is an estimate after that allowance,
         not a guarantee. Check negative-cash, buffer, and unfunded-purchase warnings even when your
         contribution target is met. Starting balances are manual snapshots, not live bank balances.</p>

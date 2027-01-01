@@ -15,7 +15,7 @@ test('repeated paycheck cancellation, settings discard and baseline-only positio
     recurrence: { type: 'monthly', anchorDate: plan.asOfDate, day: 1, weekendPolicy: 'none' },
   });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Planning', exact: true }).click();
+  await page.getByRole('button', { name: 'Savings Plan', exact: true }).click();
   await page.getByRole('button', { name: 'Backup & settings' }).click();
   await page.getByLabel('Import plan JSON').setInputFiles({
     name: 'synthetic.json', mimeType: 'application/json',
@@ -23,9 +23,9 @@ test('repeated paycheck cancellation, settings discard and baseline-only positio
   });
   await page.getByRole('button', { name: 'Replace plan with backup' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Backup restored' })).toBeVisible();
-  await page.getByRole('button', { name: 'Back to Planning' }).click();
+  await page.getByRole('button', { name: 'Back to Savings Plan' }).click();
   for (let attempt = 0; attempt < 3; attempt++) {
-    await page.getByRole('button', { name: 'Record paycheck', exact: true }).click();
+    await page.getByRole('button', { name: 'Adjust forecast paycheck', exact: true }).click();
     await expect(page.getByLabel('Actual take-home pay (USD)')).toBeFocused();
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   }
@@ -40,11 +40,11 @@ test('repeated paycheck cancellation, settings discard and baseline-only positio
   await page.getByRole('button', { name: 'Backup & settings' }).click();
   await page.getByText('Plan details & confidence settings').click();
   await page.getByLabel('Plan name', { exact: true }).fill('Synthetic unwanted change');
-  await page.getByRole('button', { name: 'Back to Planning' }).click();
+  await page.getByRole('button', { name: 'Back to Savings Plan' }).click();
   await expect(page.getByRole('button', { name: 'Apply scenario to saved plan' })).toBeDisabled();
   await page.getByRole('button', { name: 'Backup & settings' }).click();
   await page.getByRole('button', { name: 'Discard settings changes' }).click();
   await expect(page.getByLabel('Plan name', { exact: true })).toHaveValue(plan.displayName);
-  await page.getByRole('button', { name: 'Back to Planning' }).click();
+  await page.getByRole('button', { name: 'Back to Savings Plan' }).click();
   await expect(page.getByRole('button', { name: 'Apply scenario to saved plan' })).toBeEnabled();
 });

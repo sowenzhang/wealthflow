@@ -20,10 +20,11 @@ import { LedgerYear } from './features/bookkeeping/LedgerYear';
 import { SplitEditor } from './features/bookkeeping/SplitEditor';
 import { PlanningWorkspace } from './PlanningWorkspace';
 import { FlowWorkspace } from './features/flow/FlowWorkspace';
-import { captureBackupRevision, MAX_BACKUP_BYTES, parseBackupDocument, readPersistedSnapshot, restoreBackupDocument, serializeBackupV2 } from './storage/backup';
+import { captureBackupRevision, parseBackupDocument, readPersistedSnapshot, restoreParsedBackupDocument, serializeBackupV2 } from './storage/backup';
 import { createLedgerRepository, type LedgerRepository } from './storage/ledgerRepository';
 import { createPlanRepository, type PlanRepository } from './storage/repository';
 import { exportBackupFile, selectNativeBackup } from './platform/backupFiles';
+import { backupHistoryKey, readBackupHistory, writeBackupHistory, type BackupHistory, type BackupHistoryRecords } from './platform/backupHistory';
 import { amountSign, createActivityLog, type ActivityLog } from './storage/activityLog';
 import { ActivityLogContext } from './features/activity/activityContext';
 import { ActivityLogPage } from './features/activity/ActivityLogPage';
@@ -34,7 +35,7 @@ type Workspace = 'bookkeeping' | 'planning' | 'flow';
 type LedgerView = 'ledger' | 'calendar' | 'outlook' | 'year';
 type SplitUndo = { original: LedgerTransaction; added: LedgerTransaction[] };
 type BackupDocument = ReturnType<typeof parseBackupDocument>;
-type PendingImport = { text: string; document: BackupDocument; revision: Awaited<ReturnType<typeof captureBackupRevision>> };
+type PendingImport = { document: BackupDocument; revision: Awaited<ReturnType<typeof captureBackupRevision>>; filename?: string };
 
 function localDate() {
   const today = new Date();
@@ -85,6 +86,8 @@ export function App({
   const [ledgerLoading, setLedgerLoading] = useState(true);
   const [ledgerError, setLedgerError] = useState('');
   const [ledgerStatus, setLedgerStatus] = useState('');
+  const [backupHistory, setBackupHistory] = useState<BackupHistoryRecords>({});
+  const [backupHistoryError, setBackupHistoryError] = useState('');
   const [ledgerBusy, setLedgerBusy] = useState(false);
   const [ledgerHasDraft, setLedgerHasDraft] = useState(false);
   const [page, setPage] = useState<'workspace' | 'settings' | 'help' | 'activity'>('workspace');
@@ -92,6 +95,7 @@ export function App({
   const [settingsScope, setSettingsScope] = useState<'bookkeeping' | 'planning'>(workspace === 'planning' ? 'planning' : 'bookkeeping');
   const [selectedMonth, setSelectedMonth] = useState(today.slice(0, 7));
   const [entryType, setEntryType] = useState<'income' | 'expense' | 'refund' | 'transfer'>('expense');
+  const [incomeBatch, setIncomeBatch] = useState(false);
   const [entryAmount, setEntryAmount] = useState('');
   const [entryDate, setEntryDate] = useState(today);
   const [entryCategory, setEntryCategory] = useState('');
@@ -125,6 +129,8 @@ export function App({
   const entriesHeading = useRef<HTMLHeadingElement>(null);
   const amountInput = useRef<HTMLInputElement>(null);
   const busyRef = useRef(false);
+  const importingBackup = useRef(false);
+  const importRequest = useRef(0);
   const helpButton = useRef<HTMLButtonElement>(null);
   const settingsButton = useRef<HTMLButtonElement>(null);
   const settingsHeading = useRef<HTMLHeadingElement>(null);
@@ -148,6 +154,35 @@ export function App({
   if (settingsOpen && settingsScope === 'bookkeeping' && !managementOpened) setManagementOpened(true);
 
   useEffect(() => {
+    function refreshHistory() {
+      try {
+        setBackupHistory(readBackupHistory(databaseName));
+        setBackupHistoryError('');
+      } catch {
+        setBackupHistoryError('Backup history is unavailable in this browser. Check your saved files directly.');
+      }
+    }
+    function onStorage(event: StorageEvent) {
+      if (event.key === null || event.key === backupHistoryKey(databaseName)) refreshHistory();
+    }
+    refreshHistory();
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [databaseName, settingsOpen]);
+
+  function rememberBackup(scope: BackupHistory['scope'], result: 'saved' | 'download' | 'cancelled') {
+    if (result === 'cancelled') return;
+    const record = { at: new Date().toISOString(), scope, result };
+    try {
+      writeBackupHistory(databaseName, record);
+      setBackupHistory(readBackupHistory(databaseName));
+      setBackupHistoryError('');
+    } catch {
+      setBackupHistoryError('The export was requested, but its history could not be saved. Check your saved files directly.');
+    }
+  }
+
+  useEffect(() => {
     let cancelled = false;
     async function openLedger() {
       try {
@@ -159,7 +194,7 @@ export function App({
           setWorkspace('planning');
           setPlanningOpened(true);
           try { window.localStorage.setItem('wealthflow.last-workspace.v2', 'planning'); }
-          catch { setLedgerStatus('Planning is ready. This browser could not remember your last workspace.'); }
+          catch { setLedgerStatus('Savings Plan is ready. This browser could not remember your last workspace.'); }
         }
       } catch (cause) {
         activity.failure('ledger.load', cause);
@@ -186,12 +221,6 @@ export function App({
     // The opening workspace is logged once; later switches are logged as navigation.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activity]);
-
-  useEffect(() => {
-    if (!ledger) return;
-    activity.setPrivateTerms('ledger', [...ledger.categories.map((category) => category.name), ...ledger.tags.map((tag) => tag.name),
-      ...(ledger.expectations ?? []).map((expectation) => expectation.name)]);
-  }, [activity, ledger]);
 
   useEffect(() => {
     const key = `income-confirmed-zero:${selectedMonth}`;
@@ -392,6 +421,7 @@ export function App({
         ...(saved.localDate.slice(0, 7) !== selectedMonth ? { otherMonth: true } : {}),
       });
       setEditing(undefined);
+      if (saved.type === 'income' && !incomeBatch) setEntryType('expense');
       setEntryAmount('');
       setEntryNote('');
       setEntryTags([]);
@@ -652,8 +682,8 @@ export function App({
         ...current,
         preferences: [...current.preferences.filter((item) => item.key !== preference.key), preference],
       }));
-      setLedgerStatus(`${formatMonth(selectedMonth)} outlook inputs saved.`);
-    }, 'Could not save these outlook inputs.', 'outlook.save', {
+      setLedgerStatus(`${formatMonth(selectedMonth)} monthly forecast inputs saved.`);
+    }, 'Could not save these monthly forecast inputs.', 'outlook.save', {
       incomeConfirmed: settings.incomeConfirmed, billsConfirmed: settings.billsConfirmed,
       allowance: settings.allowance ? `${settings.allowance.mode}, ${signOf(settings.allowance.amount)}` : 'none',
     });
@@ -817,12 +847,13 @@ export function App({
       const snapshot = await readPersistedSnapshot(databaseName);
       if (mode === 'combined' && !snapshot.plan) {
         throw new Error(snapshot.planUnreadable
-          ? 'Saved Planning data could not be read, so it was not exported. Use the ledger-only export instead.'
-          : 'There is no saved Planning data to include. Use the ledger-only export instead.');
+          ? 'Saved Savings Plan data could not be read, so it was not exported. Use the ledger-only export instead.'
+          : 'There is no saved Savings Plan data to include. Use the ledger-only export instead.');
       }
       const plan = mode === 'ledger' ? undefined : snapshot.plan;
       const text = serializeBackupV2({ ledger: snapshot.ledger, ...(plan ? { plan } : {}) }, new Date().toISOString());
       const result = await exportBackupFile(text, `wealthflow-${today}.json`);
+      rememberBackup(plan ? 'combined' : 'ledger', result);
       activity.action('backup.export', { mode, result, plan: Boolean(plan) });
       const scope = mode === 'available' && !plan ? ' Only the ledger was included because no readable saved plan exists.' : '';
       setLedgerStatus((result === 'saved' ? 'Private JSON backup saved.' :
@@ -830,59 +861,61 @@ export function App({
         (result === 'cancelled' ? '' : scope));
     } catch (cause) {
       activity.failure('backup.export', cause, { mode });
-      setLedgerError(cause instanceof Error ? cause.message : 'Could not export a backup. Saved records are unchanged.');
+      setLedgerError(cause instanceof RangeError ? 'This device could not prepare the backup with the available memory. Saved records are unchanged.'
+        : cause instanceof Error ? cause.message : 'Could not export a backup. Saved records are unchanged.');
     } finally {
       busyRef.current = false;
       setLedgerBusy(false);
     }
   }
 
-  async function inspectText(text: string) {
+  async function inspectBackup(read: () => Promise<{ text: string; filename?: string } | null>) {
+    if (busyRef.current && !importingBackup.current) return;
+    importingBackup.current = true;
+    busyRef.current = true;
+    const request = ++importRequest.current;
     setLedgerBusy(true);
     setLedgerError('');
     setLedgerStatus('');
     setPendingImport(undefined);
     try {
+      const file = await read();
+      if (request !== importRequest.current) return;
+      if (!file) {
+        setLedgerStatus('Import cancelled. Saved records are unchanged.');
+        return;
+      }
+      const { text, filename } = file;
       const document = parseBackupDocument(text);
       const sections = document.backupVersion === 1 ? ['plan'] as const : document.includedSections;
       const revision = await captureBackupRevision([...sections], databaseName);
-      setPendingImport({ text, document, revision });
+      if (request !== importRequest.current) return;
+      setPendingImport({ document, revision, filename });
       activity.action('backup.inspect', { version: document.backupVersion, sections: sections.join(', ') });
     } catch (cause) {
-      activity.failure('backup.inspect', cause, { bytes: text.length });
+      if (request !== importRequest.current) return;
+      activity.failure('backup.inspect', cause);
       setLedgerError(cause instanceof Error ? cause.message : 'Could not read this backup. Saved records are unchanged.');
     } finally {
-      setLedgerBusy(false);
-      setFileInputKey((key) => key + 1);
+      if (request === importRequest.current) {
+        importingBackup.current = false;
+        busyRef.current = false;
+        setLedgerBusy(false);
+        setFileInputKey((key) => key + 1);
+      }
     }
   }
 
   async function inspectWebFile(file: File | undefined) {
     if (!file) return;
-    setPendingImport(undefined);
-    if (file.size > MAX_BACKUP_BYTES) {
-      activity.failure('backup.inspect', new Error('The chosen file is larger than the 5 MB backup limit.'), { bytes: file.size });
-      setLedgerError('Choose a Wealthflow JSON backup smaller than 5 MB. Saved records are unchanged.');
-      setFileInputKey((key) => key + 1);
-      return;
-    }
-    try { await inspectText(await file.text()); }
-    catch (cause) { activity.failure('backup.inspect', cause, { bytes: file.size }); setLedgerError('Could not read this file. Saved records are unchanged.'); }
+    await inspectBackup(async () => ({ text: await file.text(), filename: file.name }));
   }
 
   async function inspectNativeFile() {
-    setPendingImport(undefined);
-    try {
+    await inspectBackup(async () => {
       const text = await selectNativeBackup();
-      if (text === null) {
-        setLedgerStatus('Import cancelled. Saved records are unchanged.');
-        return;
-      }
-      await inspectText(text);
-    } catch (cause) {
-      activity.failure('backup.inspect', cause, { source: 'file picker' });
-      setLedgerError(cause instanceof Error ? cause.message : 'Could not read this backup. Saved records are unchanged.');
-    }
+      return text === null ? null : { text };
+    });
   }
 
   async function exportBeforeRestore() {
@@ -899,7 +932,7 @@ export function App({
     setLedgerError('');
     setLedgerStatus('');
     try {
-      const restored = await restoreBackupDocument(pendingImport.text, {
+      const restored = await restoreParsedBackupDocument(pendingImport.document, {
         plan: planRepository,
         ledger: ledgerRepository,
       }, pendingImport.revision, databaseName);
@@ -946,7 +979,7 @@ export function App({
     reviewFilter.excludeTagIds.length > 0 && `without ${reviewFilter.excludeTagIds.map((id) => ledger.tags.find((tag) => tag.id === id)?.name).join(', ')}`,
   ].filter(Boolean) : [];
   const yearMode = ledgerView === 'year';
-  const viewLabels = { ledger: 'Ledger', calendar: 'Calendar', outlook: 'Outlook', year: 'Year' } as const;
+  const viewLabels = { ledger: 'Ledger', calendar: 'Calendar', outlook: 'Monthly Forecast', year: 'Yearly Review' } as const;
   const expectedName = (transaction: LedgerTransaction) => {
     if (!transaction.occurrenceId || !ledger?.expectations) return undefined;
     const link = parseOccurrenceLink(transaction.occurrenceId);
@@ -991,7 +1024,7 @@ export function App({
         <div className="ledger-heading">
           <div>
             <h1 id="bookkeeping-title">Bookkeeping</h1>
-            <p>Record purchases and income manually. No accounts or bank connection required.</p>
+            <p>Record purchases and income manually; no accounts or bank connection required. Data stays in {isTauri() ? 'this app' : 'this browser profile'} and can be lost if its data is cleared. Keep a protected backup.</p>
           </div>
         </div>
         <div className="ledger-toolbar">
@@ -1042,7 +1075,7 @@ export function App({
               onSaveSettings={saveOutlookSettings} onRecord={recordOccurrence} onLink={linkOccurrence} onUnlink={unlinkTransaction}
               onSetSkipped={setOccurrenceSkipped} onSaveExpectation={saveExpectation} onDeleteExpectation={deleteExpectation} />
           </div>}
-          {ledgerView !== 'year' && ledgerView !== 'outlook' && <div className="ledger-layout">
+          {ledgerView !== 'year' && ledgerView !== 'outlook' && <div className={`ledger-layout${ledgerView === 'ledger' ? ' ledger-layout-capture' : ''}`}>
             <div className="ledger-main">
             {ledgerView === 'calendar' ? <LedgerCalendar ledger={ledger} month={selectedMonth}
               tagFilter={{ tagIds: reviewFilter.tagIds, tagMode: reviewFilter.tagMode, excludeTagIds: reviewFilter.excludeTagIds }}
@@ -1074,6 +1107,11 @@ export function App({
                     <option value="transfer">Transfer</option>
                   </select>
                 </label>
+                {entryType === 'income' && !editing && <label className="check-label income-batch">
+                  <input type="checkbox" checked={incomeBatch} disabled={ledgerBusy}
+                    onChange={(event) => setIncomeBatch(event.target.checked)} />
+                  Keep income selected for batch entry
+                </label>}
                 {entryType !== 'transfer' && <label htmlFor="entry-category">Category
                   <select id="entry-category" required value={entryCategory} disabled={ledgerBusy}
                     onChange={(event) => { setEntryCategory(event.target.value); markLedgerDraft(); }}>
@@ -1110,7 +1148,9 @@ export function App({
                     <span>{tag.name}</span>
                   </label>)}
                 </fieldset>}
-                <p className="field-help"><span id="entry-amount-help">Enter a positive amount, or add several with +, for example 12.50+8.75. Cents are recorded exactly.</span> Transfers do not change spending totals. A combined daily total cannot later show a trip portion unless you split it.</p>
+                <details className="entry-help"><summary>Entry help</summary>
+                  <p className="field-help" id="entry-amount-help">Enter a positive amount, or add several with +, for example 12.50+8.75. Cents are recorded exactly. Transfers do not change spending totals. A combined daily total cannot later show a trip portion unless you split it.</p>
+                </details>
                 <div className="actions">
                   <button type="submit" disabled={ledgerBusy || !entryAmount || (entryType !== 'transfer' && !entryCategory)}>
                     {ledgerBusy ? 'Saving…' : editing ? 'Save changes' : 'Save entry'}
@@ -1161,7 +1201,7 @@ export function App({
                         onClick={() => {
                           if (expectedName(transaction)) {
                             setLedgerError('');
-                            setLedgerStatus(`${label} replaces expected ${expectedName(transaction)}. Unlink it in Outlook before splitting it.`);
+                            setLedgerStatus(`${label} replaces expected ${expectedName(transaction)}. Unlink it in Monthly Forecast before splitting it.`);
                             return;
                           }
                           clearEntry(); setSplitParts(initialSplitParts(transaction)); setSplitting(transaction);
@@ -1190,7 +1230,7 @@ export function App({
     : importedDocument?.backupVersion === 2
       ? importedDocument.includedSections.map((section) => section === 'ledger'
         ? `Ledger · ${importedDocument.ledger?.transactions.length ?? 0} transactions, ${importedDocument.ledger?.categories.length ?? 0} categories, ${importedDocument.ledger?.tags.length ?? 0} tags, ${importedDocument.ledger?.expectations?.length ?? 0} expected items`
-        : `Planning · ${importedDocument.plan?.accounts.length ?? 0} accounts, ${importedDocument.plan?.incomeSchedules.length ?? 0} income schedules`).join(' · ')
+        : `Savings Plan · ${importedDocument.plan?.accounts.length ?? 0} accounts, ${importedDocument.plan?.incomeSchedules.length ?? 0} income schedules`).join(' · ')
       : '';
   const emptyLedgerReplacement = pendingImport?.document.backupVersion === 2 &&
     pendingImport.document.ledger !== undefined && pendingImport.document.ledger.transactions.length === 0;
@@ -1223,8 +1263,8 @@ export function App({
           }
           rememberWorkspace('bookkeeping');
         }}>Bookkeeping</button>
-        <button type="button" aria-current={page === 'workspace' && workspace === 'planning' ? 'page' : undefined} onClick={() => rememberWorkspace('planning')}>Planning</button>
-        <button type="button" aria-current={page === 'workspace' && workspace === 'flow' ? 'page' : undefined} onClick={() => rememberWorkspace('flow')}>Flow</button>
+        <button type="button" aria-current={page === 'workspace' && workspace === 'planning' ? 'page' : undefined} onClick={() => rememberWorkspace('planning')}>Savings Plan</button>
+        <button type="button" aria-current={page === 'workspace' && workspace === 'flow' ? 'page' : undefined} onClick={() => rememberWorkspace('flow')}>Wealth Flow</button>
       </nav>
       <div className="actions">
         <button type="button" className="text-button" ref={settingsButton} aria-current={settingsOpen || page === 'activity' ? 'page' : undefined}
@@ -1259,8 +1299,12 @@ export function App({
           restoreSettingsFocus.current = true;
           setLedgerStatus('');
           setPage('workspace');
-        }}>Back to {workspace === 'planning' ? 'Planning' : workspace === 'flow' ? 'Flow' : 'Bookkeeping'}</button>
+        }}>Back to {workspace === 'planning' ? 'Savings Plan' : workspace === 'flow' ? 'Wealth Flow' : 'Bookkeeping'}</button>
         <h1 ref={settingsHeading} tabIndex={-1}>Backup &amp; settings</h1>
+        {backupHistoryError ? <p className="error" role="status">{backupHistoryError}</p> : <div className="field-help">
+          <p>{backupHistory.saved ? `Last confirmed file save: ${new Date(backupHistory.saved.at).toLocaleString()} (${backupHistory.saved.scope}).` : 'No confirmed file save recorded on this device.'}</p>
+          <p>{backupHistory.download ? `Last browser download requested: ${new Date(backupHistory.download.at).toLocaleString()} (${backupHistory.download.scope}).` : 'No browser download recorded on this device.'} Browsers cannot confirm a download was saved; check your downloads and verify the backup can be restored.</p>
+        </div>}
         <label className="settings-scope">Settings section
           <select value={settingsScope} onChange={(event) => {
             const next = event.target.value === 'planning' ? 'planning' : 'bookkeeping';
@@ -1268,12 +1312,13 @@ export function App({
             if (next === 'planning') setPlanningOpened(true);
           }}>
             <option value="bookkeeping">Ledger &amp; combined backups</option>
-            <option value="planning">Planning settings &amp; backups</option>
+            <option value="planning">Savings Plan settings &amp; backups</option>
           </select>
         </label>
       </div>
       {planningOpened && <div key={planEpoch} className={settingsOpen ? 'settings-page' : 'planning-workspace'}>
         <PlanningWorkspace repository={planRepository} today={today}
+          onBackup={rememberBackup}
           view={settingsOpen && settingsScope === 'planning' ? 'settings' :
             page === 'workspace' && workspace === 'planning' ? 'workspace' : 'hidden'}
           onUnsavedWorkChange={setPlanHasDrafts} onReadyChange={setPlanningReady} onBusyChange={setPlanBusy} />
@@ -1287,6 +1332,7 @@ export function App({
                     <button type="button" className="secondary" disabled={!ledger || ledgerBusy} onClick={() => void exportLedger('combined')}>Export combined JSON</button>
         </div>
         <p className="field-help">Backups are plain, unencrypted JSON and may contain private household records. Keep a separate protected copy.</p>
+        <p className="field-help">Large backups may require substantial device memory and free storage. Verify a backup by restoring it in a separate profile.</p>
         {isTauri() ? <button type="button" ref={ledgerImportButton} className="secondary" disabled={ledgerBusy} onClick={() => void inspectNativeFile()}>Import ledger, combined or plan JSON</button> : <>
           <label htmlFor={`ledger-backup-file-${fileInputKey}`}>Import ledger, combined or plan JSON</label>
           <input key={fileInputKey} ref={ledgerFileInput} id={`ledger-backup-file-${fileInputKey}`} type="file" accept=".json,application/json"
@@ -1295,6 +1341,7 @@ export function App({
         <p className="field-help">Version 1 plan-only backups remain readable. Version 2 backups explicitly show which sections they replace.</p>
         {pendingImport && <section className="confirmation" aria-labelledby="ledger-restore-title">
           <h3 id="ledger-restore-title" ref={restoreHeading} tabIndex={-1}>Review backup replacement</h3>
+          {pendingImport.filename && <p>Selected file: {pendingImport.filename}</p>}
           <p>{importSummary}</p>
           <p>This replaces the saved data and drafts in the listed sections only. Other sections are left untouched; no records are merged.</p>
           {emptyLedgerReplacement && <p className="error">This backup contains an empty ledger section and will delete all current ledger records.</p>}

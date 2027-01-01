@@ -5,7 +5,7 @@ import { syntheticPlan } from '../fixtures';
 test('projection uses the viewport, leads with a chart, and has no nested vertical scrolling', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Planning', exact: true }).click();
+  await page.getByRole('button', { name: 'Savings Plan', exact: true }).click();
   await page.getByRole('button', { name: 'Backup & settings' }).click();
   await page.getByLabel('Import plan JSON').setInputFiles({
     name: 'synthetic.json', mimeType: 'application/json',
@@ -14,7 +14,7 @@ test('projection uses the viewport, leads with a chart, and has no nested vertic
 
   await page.getByRole('button', { name: 'Replace plan with backup' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Backup restored' })).toBeVisible();
-  await page.getByRole('button', { name: 'Back to Planning' }).click();
+  await page.getByRole('button', { name: 'Back to Savings Plan' }).click();
   await page.getByRole('tab', { name: 'Projection', exact: true }).click();
   await page.evaluate(() => window.scrollTo(0, 0));
   const forecast = page.getByRole('complementary', { name: 'Forecast results' });
@@ -53,7 +53,7 @@ test('projection uses the viewport, leads with a chart, and has no nested vertic
 test('phone task tabs stay at the bottom, retain drafts and do not append the full forecast', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Planning', exact: true }).click();
+  await page.getByRole('button', { name: 'Savings Plan', exact: true }).click();
   await page.getByRole('button', { name: 'Backup & settings' }).click();
   await page.getByLabel('Import plan JSON').setInputFiles({
     name: 'synthetic.json', mimeType: 'application/json',
@@ -74,7 +74,7 @@ test('phone task tabs stay at the bottom, retain drafts and do not append the fu
     setTimeout(() => { observer.disconnect(); resolve(total); }, 100);
   }));
   expect(cls).toBeLessThan(0.1);
-  await page.getByRole('tab', { name: 'Purchases', exact: true }).click();
+  await page.getByRole('tab', { name: 'Recurring Investments', exact: true }).click();
   const nav = page.getByRole('tablist', { name: 'Plan workspace' });
   const originalBounds = await nav.boundingBox();
   expect(originalBounds!.y + originalBounds!.height).toBeCloseTo(844, 3);
@@ -92,20 +92,20 @@ test('phone task tabs stay at the bottom, retain drafts and do not append the fu
       return element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
     })).toBe(true);
   }
-  await nav.getByRole('tab', { name: 'Income', exact: true }).click();
+  await nav.getByRole('tab', { name: 'Income Sources', exact: true }).click();
   await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
   await page.getByRole('button', { name: 'Add income', exact: true }).click();
   await page.getByLabel('Income name', { exact: true }).fill('Synthetic mobile draft');
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await nav.getByRole('tab', { name: 'Transfers', exact: true }).click();
   await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
-  await nav.getByRole('tab', { name: 'Income', exact: true }).click();
+  await nav.getByRole('tab', { name: 'Income Sources', exact: true }).click();
   await expect(page.getByLabel('Income name', { exact: true })).toHaveValue('Synthetic mobile draft');
-  await expect(nav.getByRole('tab', { name: 'Income', exact: true })).toContainText('Draft');
+  await expect(nav.getByRole('tab', { name: 'Income Sources', exact: true })).toContainText('Draft');
   await nav.getByRole('tab', { name: 'Projection', exact: true }).click();
   await expect(page.getByRole('complementary', { name: 'Forecast results' })).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 900 });
-  await nav.getByRole('tab', { name: 'Income', exact: true }).click();
+  await nav.getByRole('tab', { name: 'Income Sources', exact: true }).click();
   await expect(page.getByRole('complementary', { name: 'Forecast results' })).toBeVisible();
   expect(await nav.evaluate((element) => getComputedStyle(element).position)).not.toBe('fixed');
 });

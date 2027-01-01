@@ -1,5 +1,4 @@
 import { isTauri } from '@tauri-apps/api/core';
-import { MAX_BACKUP_BYTES } from '../storage/backup';
 
 function backupFilters() {
   return [{ name: 'JSON backup', extensions: import.meta.env.TAURI_ENV_PLATFORM === 'android' ? ['application/json'] : ['json'] }];
@@ -37,7 +36,7 @@ export async function exportTextFile(text: string, filename: string, options: {
 
 export async function selectNativeBackup(): Promise<string | null> {
   const { open } = await import('@tauri-apps/plugin-dialog');
-  const { readTextFile, stat } = await import('@tauri-apps/plugin-fs');
+  const { readTextFile } = await import('@tauri-apps/plugin-fs');
   const path = await open({
     title: 'Import Wealthflow backup',
     multiple: false,
@@ -45,7 +44,5 @@ export async function selectNativeBackup(): Promise<string | null> {
     filters: backupFilters(),
   });
   if (!path) return null;
-  const metadata = await stat(path);
-  if (metadata.size > MAX_BACKUP_BYTES) throw new Error('Choose a Wealthflow JSON backup smaller than 5 MB.');
   return readTextFile(path);
 }

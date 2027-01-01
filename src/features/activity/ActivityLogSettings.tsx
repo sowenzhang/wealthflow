@@ -12,7 +12,10 @@ export function ActivityLogSettings({ onView, buttonRef }: { onView: () => void;
 
   useEffect(() => {
     let cancelled = false;
-    void log.retention().then((value) => { if (!cancelled) setDays(value); });
+    void log.retention().then(
+      (value) => { if (!cancelled) setDays(value); },
+      () => { if (!cancelled) setError('Could not read the activity log setting on this device.'); },
+    );
     return () => { cancelled = true; };
   }, [log]);
 
@@ -33,8 +36,7 @@ export function ActivityLogSettings({ onView, buttonRef }: { onView: () => void;
 
   return <section className="activity-settings" aria-labelledby={`${id}-title`}>
     <h2 id={`${id}-title`}>Activity log</h2>
-    <p className="field-help">A private record of what you did and what went wrong, to help troubleshoot. It stays on this device, is not included in backups,
-      and holds no amounts, names or notes.</p>
+    <p className="field-help">This troubleshooting log stays on this device and is not included in backups. It records predefined activity and error categories, not exception text or stacks. Activity timestamps can reveal when you used Wealthflow; review before sharing.</p>
     <div className="activity-settings-row">
       <div>
         <label htmlFor={`${id}-days`}>Keep activity for</label>

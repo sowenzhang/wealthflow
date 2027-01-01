@@ -8,6 +8,7 @@ import {
   parseBackupV2,
   readPersistedSnapshot,
   restoreBackupDocument,
+  restoreParsedBackupDocument,
   serializeBackup,
   serializeBackupV2,
 } from '../src/storage/backup';
@@ -36,6 +37,64 @@ function ledger(): LedgerDataset {
 }
 
 describe('version 2 backups', () => {
+  it('exports and restores a large synthetic ledger', async () => {
+    const data = ledger();
+    data.transactions = Array.from({ length: 10000 }, (_, index) => ({
+      ...data.transactions[0], id: `synthetic-${index}`, note: `Synthetic record ${index}`,
+    }));
+    const text = serializeBackupV2({ ledger: data }, exportedAt);
+    const restored = parseBackupV2(text).ledger!;
+    expect(restored.transactions).toHaveLength(10000);
+    expect(restored.transactions[0]).toEqual(data.transactions[0]);
+    expect(restored.transactions[9999]).toEqual(data.transactions[9999]);
+    const name = crypto.randomUUID();
+    const ledgerRepository = createLedgerRepository(name);
+    const revision = await captureBackupRevision(['ledger'], name);
+    await restoreBackupDocument(text, { plan: createPlanRepository(name), ledger: ledgerRepository }, revision, name);
+    const saved = await ledgerRepository.load();
+    expect(saved.transactions).toHaveLength(10000);
+    expect(saved.transactions.find((entry) => entry.id === 'synthetic-9999')).toEqual(data.transactions[9999]);
+  }, 30000);
+
+  it('exports and atomically restores 100,000 entries in a backup exceeding 100 MiB', async () => {
+    const data = ledger();
+    data.tags = Array.from({ length: 3 }, (_, index) => ({
+      id: `synthetic-tag-${index}`.padEnd(100, 't'), name: `Synthetic tag ${index}`, kind: 'general' as const, archived: false,
+    }));
+    const tagIds = data.tags.map((tag) => tag.id);
+    data.transactions = Array.from({ length: 100000 }, (_, index) => ({
+      ...data.transactions[0],
+      id: `synthetic-${index}`.padEnd(100, 'i'),
+      note: `Synthetic café ${'n'.repeat(180)}`,
+      accountId: 'a'.repeat(100),
+      splitGroupId: 's'.repeat(100),
+      occurrenceId: JSON.stringify([`synthetic-${index}`.padEnd(65, 'o'), '2027-01-15']),
+      tagIds,
+    }));
+    const text = serializeBackupV2({ ledger: data }, exportedAt);
+    expect(text.length).toBeGreaterThan(100 * 1024 * 1024);
+    const name = crypto.randomUUID();
+    const ledgerRepository = createLedgerRepository(name);
+    const revision = await captureBackupRevision(['ledger'], name);
+    await restoreBackupDocument(text, { plan: createPlanRepository(name), ledger: ledgerRepository }, revision, name);
+    const database = await openDB(name);
+    expect(await database.count('transactions')).toBe(100000);
+    expect(await database.get('transactions', data.transactions[99999].id)).toEqual(data.transactions[99999]);
+    database.close();
+  }, 180000);
+
+  it('revalidates a preview before any replacement if its data was changed', async () => {
+    const name = crypto.randomUUID();
+    const ledgerRepository = createLedgerRepository(name);
+    await ledgerRepository.replaceDataset(ledger());
+    const revision = await captureBackupRevision(['ledger'], name);
+    const preview = parseBackupV2(serializeBackupV2({ ledger: ledger() }, exportedAt));
+    preview.ledger!.transactions[0].tagIds = ['missing'];
+    await expect(restoreParsedBackupDocument(preview, { plan: createPlanRepository(name), ledger: ledgerRepository }, revision, name))
+      .rejects.toThrow('invalid');
+    expect((await ledgerRepository.load()).transactions[0].id).toBe('synthetic-entry');
+  });
+
   it('round trips ledger-only and combined payloads with explicit included sections', () => {
     const data = ledger();
     const onlyLedger = parseBackupV2(serializeBackupV2({ ledger: data }, exportedAt));
@@ -53,6 +112,20 @@ describe('version 2 backups', () => {
     const plan = createEmptyPlan('2027-01-15', 'legacy-plan');
     const backup = serializeBackup(plan, exportedAt);
     expect(parseBackupDocument(backup)).toEqual({ backupVersion: 1, plan });
+  });
+
+  it.each(['scaffold-1', 'income-1', 'forecast-1'])('restores a legacy %s plan without replacing ledger entries', async (version) => {
+    const name = crypto.randomUUID();
+    const planRepository = createPlanRepository(name);
+    const ledgerRepository = createLedgerRepository(name);
+    const originalLedger = ledger();
+    await ledgerRepository.replaceDataset(originalLedger);
+    const plan = createEmptyPlan('2027-01-15', 'legacy-plan');
+    const text = JSON.stringify({ format: 'wealthflow-backup', backupVersion: 1, calculationVersion: version, exportedAt, plan });
+    const revision = await captureBackupRevision(['plan'], name);
+    await restoreBackupDocument(text, { plan: planRepository, ledger: ledgerRepository }, revision, name);
+    expect(await planRepository.load()).toEqual(plan);
+    expect((await ledgerRepository.load()).transactions).toEqual(originalLedger.transactions);
   });
 
   it('rejects invalid ledger references and payload/section mismatches before restore', () => {

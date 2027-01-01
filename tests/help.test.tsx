@@ -22,7 +22,7 @@ describe('Wealthflow help page', () => {
     const repository = repositoryFor();
     render(<App repository={repository} today="2028-02-01" />);
     const trigger = await screen.findByRole('button', { name: 'Help about Wealthflow' });
-    await screen.findByRole('heading', { name: 'Your plan' });
+    await screen.findByRole('heading', { name: 'Your savings plan' });
     trigger.focus();
     await user.keyboard('{Enter}');
     const help = screen.getByRole('article', { name: 'A guide to Wealthflow' });
@@ -71,7 +71,7 @@ describe('Wealthflow help page', () => {
     expect(screen.getByRole('article')).toBeVisible();
     await user.click(screen.getAllByRole('button', { name: 'Back to your workspace' })[0]);
     expect(screen.getByRole('dialog', { name: 'Add your take-home pay' })).toBeVisible();
-    expect(screen.getByRole('tab', { name: 'Income' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Income Sources' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('button', { name: 'Help about Wealthflow' })).toHaveFocus();
     expect(repository.save).not.toHaveBeenCalled();
   });

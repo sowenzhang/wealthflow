@@ -7,7 +7,7 @@ test('a fresh install opens account-free Bookkeeping and stores exact-cent entri
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Bookkeeping' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Bookkeeping', exact: true })).toHaveAttribute('aria-current', 'page');
-  await expect(page.getByRole('heading', { name: 'Your plan' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Your savings plan' })).toHaveCount(0);
 
   const amount = page.getByLabel('Amount (USD)');
   const rows = page.getByRole('list', { name: / entries$/ }).getByRole('listitem');
@@ -21,6 +21,37 @@ test('a fresh install opens account-free Bookkeeping and stores exact-cent entri
   await expect(rows.filter({ hasText: '−$0.20' })).toBeVisible();
   await page.reload();
   await expect(rows).toHaveCount(2);
+});
+
+test('a saved entry is visible in the first desktop viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 768 });
+  await page.goto('/');
+  await page.getByLabel('Amount (USD)').fill('12.25');
+  await page.getByLabel('Amount (USD)').press('Enter');
+  const entry = page.getByRole('list', { name: / entries$/ }).getByRole('listitem').first();
+  await expect(entry).toBeVisible();
+  const bounds = await entry.boundingBox();
+  expect(bounds).not.toBeNull();
+  expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(768);
+  for (let index = 0; index < 8; index += 1) {
+    await page.getByLabel('Amount (USD)').fill('1.00');
+    await page.getByLabel('Amount (USD)').press('Enter');
+    await expect(page.getByRole('list', { name: / entries$/ }).getByRole('listitem')).toHaveCount(index + 2);
+  }
+  const review = await page.locator('.ledger-review').boundingBox();
+  const lastEntry = await page.getByRole('list', { name: / entries$/ }).getByRole('listitem').last().boundingBox();
+  expect(review!.y).toBeLessThan(lastEntry!.y);
+});
+
+test('capture controls do not overlap at the desktop layout breakpoint', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 768 });
+  await page.goto('/');
+  const controls = await Promise.all(['#entry-amount', '#entry-type', '#entry-category', '#entry-date']
+    .map((selector) => page.locator(selector).boundingBox()));
+  for (let index = 1; index < controls.length; index += 1) {
+    expect(controls[index - 1]!.x + controls[index - 1]!.width).toBeLessThanOrEqual(controls[index]!.x);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1000);
 });
 
 test('Backup & settings replaces the workspace, retains drafts, and returns keyboard focus', async ({ page }) => {
@@ -38,16 +69,16 @@ test('Backup & settings replaces the workspace, retains drafts, and returns keyb
   await expect(settings).toBeFocused();
   await expect(amount).toHaveValue('12.25');
 
-  await page.getByRole('button', { name: 'Planning', exact: true }).click();
+  await page.getByRole('button', { name: 'Savings Plan', exact: true }).click();
   await page.getByRole('button', { name: 'Skip guide' }).click();
   await page.getByRole('button', { name: 'Add account', exact: true }).click();
   await page.getByLabel('Account name').fill('Synthetic draft');
   await settings.click();
   await expect(page.getByLabel('Account name')).toBeHidden();
-  await page.getByRole('button', { name: 'Back to Planning' }).click();
+  await page.getByRole('button', { name: 'Back to Savings Plan' }).click();
   await expect(page.getByLabel('Account name')).toHaveValue('Synthetic draft');
   await page.getByRole('button', { name: 'Bookkeeping', exact: true }).click();
-  await page.getByRole('button', { name: 'Planning', exact: true }).click();
+  await page.getByRole('button', { name: 'Savings Plan', exact: true }).click();
   await expect(page.getByLabel('Account name')).toHaveValue('Synthetic draft');
 });
 
@@ -62,11 +93,26 @@ test('a plan-only restore keeps the ledger draft and returns focus to the file c
     buffer: Buffer.from(serializeBackup(syntheticPlan(), '2028-02-01T00:00:00.000Z')),
   });
   await expect(page.getByRole('heading', { name: 'Review backup replacement' })).toBeFocused();
+  await expect(page.getByText('Selected file: synthetic.json')).toBeVisible();
   await page.getByRole('button', { name: 'Replace listed data' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Backup restored' })).toBeVisible();
   await expect(file).toBeFocused();
   await page.getByRole('button', { name: 'Back to Bookkeeping' }).click();
   await expect(amount).toHaveValue('12.25');
+});
+
+test('backup history updates in another open tab', async ({ page, context }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Backup & settings' }).click();
+  await expect(page.getByText(/No browser download recorded/)).toBeVisible();
+  const other = await context.newPage();
+  await other.goto('/');
+  await other.getByRole('button', { name: 'Backup & settings' }).click();
+  const download = other.waitForEvent('download');
+  await other.getByRole('button', { name: 'Export ledger JSON' }).click();
+  await download;
+  await expect(page.getByText(/Last browser download requested:.*\(ledger\)/)).toBeVisible();
+  await other.close();
 });
 
 for (const width of [320, 1280]) {
@@ -127,7 +173,7 @@ for (const width of [320, 1280]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([]);
 
-    await page.getByRole('button', { name: 'Outlook', exact: true }).click();
+    await page.getByRole('button', { name: 'Monthly Forecast', exact: true }).click();
     const expected = page.getByRole('form', { name: 'Add expected item' });
     await expected.getByLabel('Name').fill('Synthetic rent');
     await expected.getByLabel('Amount (USD)').fill('900');
@@ -142,7 +188,7 @@ for (const width of [320, 1280]) {
     expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([]);
     await page.getByRole('button', { name: 'Cancel' }).click();
 
-    await page.getByRole('button', { name: 'Year', exact: true }).click();
+    await page.getByRole('button', { name: 'Yearly Review', exact: true }).click();
     await expect(page.getByRole('heading', { name: / recorded and projected net$/ })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([]);
@@ -154,7 +200,7 @@ test('Planning tab labels fit at 320px and Help returns to the page that opened 
   await page.goto('/');
   const brandTop = (await page.locator('.brand').boundingBox())!.y;
   expect(Math.abs((await page.getByRole('button', { name: 'Backup & settings' }).boundingBox())!.y - brandTop)).toBeLessThan(8);
-  await page.getByRole('button', { name: 'Planning', exact: true }).click();
+  await page.getByRole('button', { name: 'Savings Plan', exact: true }).click();
   await page.getByRole('button', { name: 'Skip guide' }).click();
   const overflowing = await page.locator('.workspace-tabs button').evaluateAll((tabs) =>
     tabs.filter((tab) => tab.scrollWidth > tab.clientWidth).map((tab) => tab.textContent));

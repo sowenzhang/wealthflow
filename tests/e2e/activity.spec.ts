@@ -5,7 +5,7 @@ const axe = async (page: import('@playwright/test').Page) =>
   expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([]);
 
 for (const width of [320, 1280]) {
-  test(`Activity log is reached from Backup & settings, holds no amounts and passes accessibility checks at ${width}px`, async ({ page }) => {
+  test(`Activity log excludes the tested amount and passes accessibility checks at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/');
     const rows = page.getByRole('list', { name: / entries$/ }).getByRole('listitem');

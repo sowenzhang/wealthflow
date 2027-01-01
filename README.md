@@ -3,8 +3,8 @@
 Wealthflow is a local-first household bookkeeping and planning app. The current
 product direction and milestone order live in
 [docs/wealthflow-v2](docs/wealthflow-v2/00-START-HERE.md). B1 adds an account-free
-Bookkeeping workspace alongside the existing Planning workspace, B2 adds its
-review views, B3 adds a monthly Outlook and B4 adds a Flow workspace. Later
+Bookkeeping workspace alongside the existing Savings Plan workspace, B2 adds its
+review views, B3 adds a Monthly Forecast and B4 adds a Wealth Flow workspace. Later
 milestones are not presented as shipped features. Existing Planning calculations
 and their regression tests remain in scope for compatibility.
 
@@ -51,46 +51,55 @@ Smoke tests build the production app, then verify offline reload/save/backup, mu
 ## Backup and restore
 
 Open the dedicated **Backup & settings** page from either workspace. Use
-**Settings section** to choose Ledger & combined backups or Planning settings
+**Settings section** to choose Ledger & combined backups or Savings Plan settings
 and backups. Leaving the page returns to your workspace without discarding
 unfinished edits. The ledger section exports either **Export ledger
 JSON** or **Export combined JSON**. Import accepts legacy version 1 plan-only
-backups and version 2 backups with explicit Planning and/or Ledger sections.
+backups and version 2 backups with explicit plan and/or ledger sections.
 Review the listed sections and counts, export current data first if desired,
 then explicitly choose **Replace listed data**. Import replaces only sections
 present in the file; it never merges. An empty ledger section warns that it
 will delete current ledger records. Cancelled, invalid or failed restores leave
 saved data unchanged.
 
+There is no application-set backup size limit. Export and restore currently
+process a whole JSON document in memory, so very large files can exceed a
+device's memory or JavaScript string limits. Large-file recovery on constrained
+devices remains a release concern; verify a backup in a separate profile.
+
 Backups are plain, unencrypted JSON with private household records. Keep a
-separate protected copy and verify it before relying on it. Ledger and Planning
+separate protected copy and verify it before relying on it. Ledger and Savings Plan
 data remain local to this browser profile or native app profile; they do not
-sync across devices or installations. Planning settings and plan-only JSON
-backup controls are under **Planning settings & backups** on the same page.
+sync across devices or installations. Savings Plan settings and plan-only JSON
+backup controls are under **Savings Plan settings & backups** on the same page.
+Settings shows the last confirmed native file save and the last browser download
+request separately. Browsers cannot confirm a download was saved; check the file
+and test restoring it in a separate profile. These timestamps are device-local.
 
 ## Activity log
 
 Wealthflow keeps a private, device-only activity log to help troubleshoot:
 actions such as adding, editing or deleting an entry, saving the plan or
-restoring a backup, plus every refused or failed action with its reason and,
-for unexpected errors, a technical trace. It never records amounts, names,
-notes or record dates; an amount involved in a failure is logged only as
-positive, negative, zero or not a number, and names you typed are replaced by
-`[name]`. Days roll over at local midnight and are kept for 3 days by default
+restoring a backup, plus predefined categories for refused or failed actions.
+It does not store exception messages, stacks, arbitrary detail text or amounts;
+it can record the sign of a failing amount. Earlier log entries are deleted
+when this privacy change is installed; retention settings and financial records
+are preserved. Activity timestamps reveal when the app was used, so review a log before sharing it.
+Days roll over at local midnight and are kept for 3 days by default
 (Off, 1, 2 or 3 days at most, and no more than 5,000 events). Under **Backup & settings →
 Activity log** choose how long to keep it or open **View activity log** to
 filter problems, download a `.log` file (JSON Lines) to share yourself, or
 clear it. The log is stored separately from your records, is not included in
 backups and is never uploaded.
 
-## Use the Plan workspace
+## Use Savings Plan
 
 1. **Accounts:** add the spendable/checking account receiving your pay, its starting cash and balance date. Add savings/brokerage/529 destinations as needed. Balances are manual snapshots; account deletion is blocked while schedules reference it.
-2. **Income:** add usual take-home pay, its receiving account and frequency (twice monthly, every 14 days, weekly, monthly, or once). Preview upcoming dates. Short months clamp to the last day; weekend shifts are explicit and bank holidays are ignored.
+2. **Income Sources:** add usual take-home pay, its receiving account and frequency (twice monthly, every 14 days, weekly, monthly, or once). Preview upcoming dates. Short months clamp to the last day; weekend shifts are explicit and bank holidays are ignored.
 3. **Transfers:** choose source/destination and cadence, including every linked paycheck. Preview dates/funding, then save. Transfers into destinations count once; movements between destinations do not increase the contribution rate.
-4. **Purchases:** add a manual asset price, optionally set existing units, then add recurring buys. Fractional/whole-unit choices preserve residual cash. These are estimates; no trade is executed.
+4. **Recurring Investments:** add a manual asset price, optionally set existing units, then add recurring buys. Fractional/whole-unit choices preserve residual cash. These are estimates; no trade is executed.
 
-The next-paycheck action opens its inline editor. Actual amount/date replace that occurrence only; future usual pay stays unchanged. **Revert to planned** removes the override after confirmation.
+**Adjust forecast paycheck** opens an inline editor. The amount/date replace that occurrence in Savings Plan only; future usual pay stays unchanged. It does not record a ledger entry or update Monthly Forecast. **Revert to planned** removes the override after confirmation.
 
 Opening another section keeps unfinished fields and the selected income month. A `draft kept` badge marks open editors; results use only saved data. Desktop results remain beside the plan; mobile has a sticky period/rate/balance/remaining summary. Settings and backup are disclosures, not separate feature tabs. See the documented [UX benchmark](docs/03-USER-STORIES-AND-UX.md).
 
@@ -121,7 +130,7 @@ Data stays in IndexedDB in this browser profile and origin. Browser cleanup, dev
 **Version/migration policy:** IndexedDB version 2 adds ledger stores and
 preserves the existing version 1 Planning store. A fresh install starts in
 Bookkeeping; an upgraded profile with a saved legacy plan is directed to
-Planning once. Version 1 plan-only backups remain supported alongside version 2
+Savings Plan once. Version 1 plan-only backups remain supported alongside version 2
 sectioned backups. Unknown or invalid versions are rejected without erasing
 saved data. Future migrations must be explicit, tested and non-destructive.
 
@@ -212,20 +221,20 @@ node .\node_modules\@tauri-apps\cli\tauri.js icon .\public\pwa-512x512.png
 
 ## Delivery status
 
-B1 delivers the first account-free ledger and keeps Planning available. B2 adds
+B1 delivers the first account-free ledger and keeps Savings Plan available. B2 adds
 review: calculator amounts, repeat and split entries, optional trip mode, category
 bars, tag filters and exclusions, trip totals across all dates, a calendar with a
 day-by-category table, annual recorded net, category/tag rename and archive, and
-permanent tag delete in Backup & settings. B3 adds Outlook: recurring expected
+permanent tag delete in Backup & settings. B3 adds Monthly Forecast: recurring expected
 income and bills, record/match/skip/unlink per occurrence, month confirmations and
 a remaining-spending or monthly-target allowance. A month is labelled a projection
 only when income, bills and the allowance are all confirmed; otherwise it is a
-partial estimate. It is never a bank balance. B4 adds Flow, a third workspace:
+partial estimate. It is never a bank balance. B4 adds Wealth Flow, a third workspace:
 a recorded sources → uses diagram for a month with an equivalent drill-down table
 (refunds netted, transfers excluded, a remainder or unfunded difference so both
 sides reconcile to the cent), a planned flow from the saved plan that counts only
 new saving from spendable money, projected destination balances, and an optional
-essential-reserve estimate that is copied to Planning only after review, with undo.
+essential-reserve estimate that is copied to Savings Plan only after review, with undo.
 Actual net worth is not shown. Continue with the next milestone in
 `docs/wealthflow-v2/05-DELIVERY.md`; do not treat later features in that brief as
 implemented. Automated

@@ -26,7 +26,7 @@ describe('bookkeeping outlook (B3)', () => {
     const user = userEvent.setup();
     const repository = createLedgerRepository(crypto.randomUUID());
     render(<App repository={planning()} ledgerRepository={repository} initialWorkspace="bookkeeping" today="2027-01-15" />);
-    await user.click(await screen.findByRole('button', { name: 'Outlook' }));
+    await user.click(await screen.findByRole('button', { name: 'Monthly Forecast' }));
 
     await addExpected(user, 'Synthetic paycheck', 'income', '1000', 'Salary', '2027-01-20');
     await user.click(screen.getByRole('button', { name: 'Add expected item' }));
