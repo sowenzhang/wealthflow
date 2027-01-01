@@ -1,8 +1,8 @@
 import { openDB, type DBSchema } from 'idb';
-import { defaultCategories, type LedgerCategory, type LedgerPreference, type LedgerTag, type LedgerTransaction } from '../domain/ledger';
+import { defaultCategories, type LedgerCategory, type LedgerExpectation, type LedgerPreference, type LedgerTag, type LedgerTransaction } from '../domain/ledger';
 import { type Plan } from '../domain/plan';
 
-export const DATABASE_VERSION = 2;
+export const DATABASE_VERSION = 3;
 
 interface WealthflowDatabase extends DBSchema {
   plans: { key: string; value: Plan };
@@ -18,6 +18,7 @@ interface WealthflowDatabase extends DBSchema {
   categories: { key: string; value: LedgerCategory };
   tags: { key: string; value: LedgerTag };
   preferences: { key: string; value: LedgerPreference };
+  expectations: { key: string; value: LedgerExpectation };
   metadata: { key: string; value: { key: string; value: number | boolean } };
 }
 
@@ -44,6 +45,7 @@ export function connectDatabase(databaseName = 'wealthflow') {
           transaction.objectStore('metadata').put({ key: 'generation', value: 1 });
           if (oldVersion === 1) transaction.objectStore('metadata').put({ key: 'legacyPlanLanding', value: true });
         }
+        if (oldVersion < 3) database.createObjectStore('expectations', { keyPath: 'id' });
       },
       blocked() {
         blocked = true;

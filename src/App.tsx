@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
-import { calculateMonthTotals, type LedgerCategory, type LedgerDataset, type LedgerTag, type LedgerTransaction } from './domain/ledger';
+import { calculateMonthTotals, parseOccurrenceLink, type LedgerCategory, type LedgerDataset, type LedgerExpectation, type LedgerTag, type LedgerTransaction } from './domain/ledger';
+import { encodeOutlookSettings, monthOutlook, outlookKey, type OutlookOccurrence, type OutlookSettings } from './domain/outlook';
 import {
   ACTIVE_TRIP_KEY, encodeActiveTrip, filterTransactions, frequentCategories, isAmountExpression, parseAmountExpression,
-  readActiveTrip, summarizeTransactions, tripAppliesTo, type ActiveTrip, type SplitPartInput,
+  initialSplitParts, readActiveTrip, summarizeTransactions, tripAppliesTo, type ActiveTrip, type SplitPartInput,
 } from './domain/ledgerReview';
 import { formatCash, parseCash } from './domain/money';
 import { shiftMonth } from './domain/calendar';
@@ -14,6 +15,7 @@ import { LedgerCalendar } from './features/bookkeeping/LedgerCalendar';
 import { LedgerManagement } from './features/bookkeeping/LedgerManagement';
 import { emptyReviewFilter, hasActiveFilter, type ReviewFilter } from './features/bookkeeping/filters';
 import { LedgerReviewPanel } from './features/bookkeeping/LedgerReviewPanel';
+import { LedgerOutlook } from './features/bookkeeping/LedgerOutlook';
 import { LedgerYear } from './features/bookkeeping/LedgerYear';
 import { SplitEditor } from './features/bookkeeping/SplitEditor';
 import { PlanningWorkspace } from './PlanningWorkspace';
@@ -23,7 +25,7 @@ import { createPlanRepository, type PlanRepository } from './storage/repository'
 import { exportBackupFile, selectNativeBackup } from './platform/backupFiles';
 
 type Workspace = 'bookkeeping' | 'planning';
-type LedgerView = 'ledger' | 'calendar' | 'year';
+type LedgerView = 'ledger' | 'calendar' | 'outlook' | 'year';
 type SplitUndo = { original: LedgerTransaction; added: LedgerTransaction[] };
 type BackupDocument = ReturnType<typeof parseBackupDocument>;
 type PendingImport = { text: string; document: BackupDocument; revision: Awaited<ReturnType<typeof captureBackupRevision>> };
@@ -58,6 +60,7 @@ export function App({
   const [workspace, setWorkspace] = useState<Workspace>(initialWorkspace ?? (repository ? 'planning' : lastWorkspace()));
   const [planningOpened, setPlanningOpened] = useState(workspace === 'planning');
   const [planEpoch, setPlanEpoch] = useState(0);
+  const [ledgerEpoch, setLedgerEpoch] = useState(0);
   const [planHasDrafts, setPlanHasDrafts] = useState(false);
   const [planBusy, setPlanBusy] = useState(false);
   const [planningReady, setPlanningReady] = useState(false);
@@ -92,7 +95,9 @@ export function App({
   const [ledgerView, setLedgerView] = useState<LedgerView>('ledger');
   const [reviewFilter, setReviewFilter] = useState<ReviewFilter>(emptyReviewFilter);
   const [splitting, setSplitting] = useState<LedgerTransaction>();
+  const [splitParts, setSplitParts] = useState<SplitPartInput[]>([]);
   const [pendingSplitUndo, setPendingSplitUndo] = useState<SplitUndo>();
+  const [pendingRecordUndo, setPendingRecordUndo] = useState<LedgerTransaction>();
   const [tripOptOut, setTripOptOut] = useState(false);
   const entriesHeading = useRef<HTMLHeadingElement>(null);
   const amountInput = useRef<HTMLInputElement>(null);
@@ -157,6 +162,11 @@ export function App({
     return () => window.clearTimeout(timeout);
   }, [pendingUndo]);
   useEffect(() => {
+    if (!pendingRecordUndo) return;
+    const timeout = window.setTimeout(() => setPendingRecordUndo(undefined), 10000);
+    return () => window.clearTimeout(timeout);
+  }, [pendingRecordUndo]);
+  useEffect(() => {
     if (!pendingSplitUndo) return;
     const timeout = window.setTimeout(() => setPendingSplitUndo(undefined), 10000);
     return () => window.clearTimeout(timeout);
@@ -197,6 +207,11 @@ export function App({
     }
   }, [ledger, selectedMonth]);
   const totals = totalsResult.totals;
+  const outlook = useMemo(() => {
+    if (!ledger || !totals) return undefined;
+    try { return monthOutlook(ledger, selectedMonth, today); }
+    catch { return undefined; }
+  }, [ledger, selectedMonth, today, totals]);
   const monthTransactions = useMemo(() => ledger?.transactions
     .filter((transaction) => transaction.localDate.startsWith(`${selectedMonth}-`))
     .sort((first, second) => second.localDate.localeCompare(first.localDate) || second.createdAt.localeCompare(first.createdAt)) ?? [],
@@ -271,7 +286,8 @@ export function App({
         type: entryType,
         amount,
         ...(entryType === 'transfer' ? {} : { categoryId: entryCategory }),
-        tagIds: entryType === 'transfer' ? [] : effectiveTags,
+        // Transfers do not show tag choices, so an edited transfer keeps the tags it already had.
+        tagIds: entryType === 'transfer' ? (editing?.type === 'transfer' ? editing.tagIds : []) : effectiveTags,
         createdAt: editing?.createdAt ?? now,
         updatedAt: now,
         ...(entryNote.trim() ? { note: entryNote.trim() } : {}),
@@ -425,7 +441,7 @@ export function App({
     const { original, added } = pendingSplitUndo;
     void runLedgerAction(async () => {
       const { added: restored } = await ledgerRepository.replaceTransactions(
-        added.map((entry) => ({ id: entry.id, revision: entry.revision })), [original]);
+        added.map((entry) => ({ id: entry.id, revision: entry.revision })), [original], { restoring: true });
       const removedIds = new Set(added.map((entry) => entry.id));
       setLedger((current) => current && ({
         ...current,
@@ -455,7 +471,8 @@ export function App({
       const saved = await ledgerRepository.saveTag(tag);
       setLedger((current) => current && ({ ...current, tags: current.tags.map((entry) => entry.id === saved.id ? saved : entry) }));
       if (saved.archived) {
-        setEntryTags((current) => current.filter((id) => id !== saved.id));
+        // Archiving only hides a tag from new choices; an entry being edited keeps it.
+        setEntryTags((current) => current.filter((id) => id !== saved.id || Boolean(editing?.tagIds.includes(id))));
         setReviewFilter((current) => ({
           ...current,
           tagIds: current.tagIds.filter((id) => id !== saved.id),
@@ -469,7 +486,6 @@ export function App({
   function deleteTag(tag: LedgerTag) {
     return runLedgerAction(async () => {
       const { untaggedEntries } = await ledgerRepository.deleteTag(tag.id);
-      if (editing?.tagIds.includes(tag.id)) clearEntry();
       setEntryTags((current) => current.filter((id) => id !== tag.id));
       setReviewFilter((current) => ({
         ...current,
@@ -479,8 +495,11 @@ export function App({
       // Undo snapshots may reference the deleted tag or stale revisions.
       setPendingUndo(undefined);
       setPendingSplitUndo(undefined);
-      setSplitting(undefined);
-      setLedger(await ledgerRepository.load());
+      setPendingRecordUndo(undefined);
+      const reloaded = await ledgerRepository.load();
+      setLedger(reloaded);
+      refreshDrafts(reloaded);
+      setSplitParts((current) => current.map((part) => ({ ...part, tagIds: part.tagIds.filter((id) => id !== tag.id) })));
       setLedgerStatus(`Tag ${tag.name} deleted${untaggedEntries ? ` and removed from ${untaggedEntries} ${untaggedEntries === 1 ? 'entry' : 'entries'}` : ''}.`);
     }, 'Could not delete this tag.');
   }
@@ -497,6 +516,125 @@ export function App({
       const name = trip && ledger?.tags.find((tag) => tag.id === trip.tagId)?.name;
       setLedgerStatus(name ? `Trip mode on. New entries will be tagged ${name}.` : 'Trip mode ended. New entries are no longer tagged automatically.');
     }, 'Could not change trip mode.');
+  }
+
+  function replaceTransaction(saved: LedgerTransaction) {
+    setLedger((current) => current && ({
+      ...current,
+      transactions: [...current.transactions.filter((entry) => entry.id !== saved.id), saved],
+    }));
+    // An open editor for this entry keeps its draft but saves against the new revision and link.
+    setEditing((current) => current?.id === saved.id ? saved : current);
+  }
+
+  function replaceExpectation(saved: LedgerExpectation) {
+    setLedger((current) => current && ({
+      ...current,
+      expectations: [...(current.expectations ?? []).filter((entry) => entry.id !== saved.id), saved],
+    }));
+  }
+
+  /** Keeps open entry and split drafts but points them at reloaded revisions, so unsaved edits are not lost. */
+  function refreshDrafts(reloaded: LedgerDataset) {
+    setEditing((current) => current && reloaded.transactions.find((entry) => entry.id === current.id));
+    setSplitting((current) => current && reloaded.transactions.find((entry) => entry.id === current.id));
+  }
+
+  function saveOutlookSettings(settings: OutlookSettings) {
+    return runLedgerAction(async () => {
+      const preference = { key: outlookKey(selectedMonth), value: encodeOutlookSettings(settings) };
+      const stored = ledger?.preferences.find((item) => item.key === preference.key)?.value ?? null;
+      await ledgerRepository.savePreference(preference, stored);
+      setLedger((current) => current && ({
+        ...current,
+        preferences: [...current.preferences.filter((item) => item.key !== preference.key), preference],
+      }));
+      setLedgerStatus(`${formatMonth(selectedMonth)} outlook inputs saved.`);
+    }, 'Could not save these outlook inputs.');
+  }
+
+  function recordOccurrence(occurrence: OutlookOccurrence, amountText: string, date: string) {
+    return runLedgerAction(async () => {
+      const amount = parseAmountExpression(amountText);
+      const now = new Date().toISOString();
+      const saved = await ledgerRepository.createTransaction({
+        id: crypto.randomUUID(),
+        localDate: date,
+        type: occurrence.expectation.type,
+        amount,
+        categoryId: occurrence.expectation.categoryId,
+        tagIds: [],
+        note: occurrence.expectation.name,
+        occurrenceId: occurrence.id,
+        createdAt: now,
+        updatedAt: now,
+      });
+      setLedger((current) => current && ({ ...current, transactions: [...current.transactions, saved] }));
+      setPendingRecordUndo(saved);
+      const elsewhere = saved.localDate.slice(0, 7) !== selectedMonth ? ` in ${formatMonth(saved.localDate.slice(0, 7))}` : '';
+      setLedgerStatus(`Recorded ${occurrence.expectation.name} as ${formatCash(parseCash(amount))}${elsewhere}. Undo is available for 10 seconds.`);
+    }, 'Could not record this entry.');
+  }
+
+  function undoRecord() {
+    if (!pendingRecordUndo) return;
+    const recorded = pendingRecordUndo;
+    void runLedgerAction(async () => {
+      await ledgerRepository.deleteTransaction(recorded.id, recorded.revision);
+      setLedger((current) => current && ({ ...current, transactions: current.transactions.filter((entry) => entry.id !== recorded.id) }));
+      setEditing((current) => current?.id === recorded.id ? undefined : current);
+      setPendingRecordUndo(undefined);
+      setLedgerStatus(`Recording undone. ${recorded.note ?? 'The item'} is expected again.`);
+    }, 'Could not undo this recording.');
+  }
+
+  function linkOccurrence(occurrence: OutlookOccurrence, transaction: LedgerTransaction) {
+    return runLedgerAction(async () => {
+      replaceTransaction(await ledgerRepository.linkTransaction(transaction.id, transaction.revision, occurrence.id));
+      setLedgerStatus(`Matched ${occurrence.expectation.name} to ${transactionLabel(transaction, ledger!)} on ${formatDay(transaction.localDate)}.`);
+    }, 'Could not match this entry.');
+  }
+
+  function unlinkTransaction(transaction: LedgerTransaction) {
+    return runLedgerAction(async () => {
+      replaceTransaction(await ledgerRepository.linkTransaction(transaction.id, transaction.revision, undefined));
+      if (pendingRecordUndo?.id === transaction.id) setPendingRecordUndo(undefined);
+      setLedgerStatus(`Unlinked. The entry stays in the ledger and the expected item counts again.`);
+    }, 'Could not unlink this entry.');
+  }
+
+  function setOccurrenceSkipped(occurrence: OutlookOccurrence, skipped: boolean) {
+    const { expectation } = occurrence;
+    return runLedgerAction(async () => {
+      const skippedDates = expectation.skippedDates.filter((date) => date !== occurrence.nominalDate);
+      replaceExpectation(await ledgerRepository.saveExpectation({
+        ...expectation,
+        skippedDates: skipped ? [...skippedDates, occurrence.nominalDate].sort() : skippedDates,
+      }, 'update'));
+      setLedgerStatus(skipped ? `${expectation.name} on ${formatDay(occurrence.effectiveDate)} skipped.` : `${expectation.name} on ${formatDay(occurrence.effectiveDate)} is expected again.`);
+    }, 'Could not change this expected item.');
+  }
+
+  function saveExpectation(expectation: LedgerExpectation, mode: 'create' | 'update') {
+    return runLedgerAction(async () => {
+      const saved = await ledgerRepository.saveExpectation(expectation, mode);
+      replaceExpectation(saved);
+      setLedgerStatus(`Expected ${saved.type === 'income' ? 'income' : 'bill'} ${saved.name} saved.`);
+    }, 'Could not save this expected item.');
+  }
+
+  function deleteExpectation(expectation: LedgerExpectation) {
+    return runLedgerAction(async () => {
+      const { unlinkedEntries } = await ledgerRepository.deleteExpectation(expectation.id, expectation.revision);
+      // Unlinking bumps entry revisions, so older undo snapshots may be stale.
+      setPendingUndo(undefined);
+      setPendingSplitUndo(undefined);
+      setPendingRecordUndo(undefined);
+      const reloaded = await ledgerRepository.load();
+      setLedger(reloaded);
+      refreshDrafts(reloaded);
+      setLedgerStatus(`${expectation.name} deleted${unlinkedEntries ? `; ${unlinkedEntries} recorded ${unlinkedEntries === 1 ? 'entry stays' : 'entries stay'} in the ledger` : ''}.`);
+    }, 'Could not delete this expected item.');
   }
 
   function openDay(day: string, categoryId?: string) {
@@ -649,9 +787,11 @@ export function App({
       }, pendingImport.revision, databaseName);
       if (restored.backupVersion === 2 && restored.includedSections.includes('ledger')) {
         setLedger(await ledgerRepository.load());
+        setLedgerEpoch((epoch) => epoch + 1);
         clearEntry();
         setSplitting(undefined);
         setPendingSplitUndo(undefined);
+        setPendingRecordUndo(undefined);
         setReviewFilter(emptyReviewFilter);
         setEntryCategory('');
         setEntryType('expense');
@@ -685,6 +825,12 @@ export function App({
     reviewFilter.excludeTagIds.length > 0 && `without ${reviewFilter.excludeTagIds.map((id) => ledger.tags.find((tag) => tag.id === id)?.name).join(', ')}`,
   ].filter(Boolean) : [];
   const yearMode = ledgerView === 'year';
+  const viewLabels = { ledger: 'Ledger', calendar: 'Calendar', outlook: 'Outlook', year: 'Year' } as const;
+  const expectedName = (transaction: LedgerTransaction) => {
+    if (!transaction.occurrenceId || !ledger?.expectations) return undefined;
+    const link = parseOccurrenceLink(transaction.occurrenceId);
+    return link && ledger.expectations.find((expectation) => expectation.id === link.expectationId)?.name;
+  };
   const tagCreator = <details className="tag-creator">
     <summary>Create a tag</summary>
     <form className="tag-form" onSubmit={(event) => void createTag(event)}>
@@ -741,14 +887,15 @@ export function App({
             <button type="button" className="secondary" aria-label="Next month" onClick={() => setSelectedMonth((month) => shiftMonth(month, 1))}>›</button>
           </div>}
           <div className="view-switch" role="group" aria-label="Bookkeeping view">
-            {(['ledger', 'calendar', 'year'] as const).map((view) => <button key={view} type="button" aria-pressed={ledgerView === view}
-              onClick={() => setLedgerView(view)}>{view === 'ledger' ? 'Ledger' : view === 'calendar' ? 'Calendar' : 'Year'}</button>)}
+            {(['ledger', 'calendar', 'outlook', 'year'] as const).map((view) => <button key={view} type="button" aria-pressed={ledgerView === view}
+              onClick={() => { if (view !== ledgerView) { setLedgerView(view); setLedgerStatus(''); } }}>{viewLabels[view]}</button>)}
           </div>
         </div>
-        {totals && ledger && !yearMode && <dl className="ledger-totals" aria-label={`${formatMonth(selectedMonth)} recorded totals`}>
+        {totals && ledger && !yearMode && <dl className={`ledger-totals${outlook?.complete ? ' with-projection' : ''}`} aria-label={`${formatMonth(selectedMonth)} recorded totals`}>
           <div><dt>Recorded income</dt><dd>{formatCash(totals.incomeCents)}</dd></div>
           <div><dt>Net expenses</dt><dd>{formatSigned(totals.netExpenseCents)}</dd></div>
           <div className={totals.recordedNetCents < 0 ? 'negative' : undefined}><dt>Recorded net</dt><dd>{formatSigned(totals.recordedNetCents)}</dd></div>
+          {outlook?.complete && <div className={`projected-total${outlook.projectedNetCents < 0 ? ' negative' : ''}`}><dt>Projected month</dt><dd>{formatSigned(outlook.projectedNetCents)}</dd></div>}
         </dl>}
         {needsIncomeConfirmation && !yearMode && <div className="ledger-notice">
           <p>Income unconfirmed for {formatMonth(selectedMonth)}. Recorded outflows are not an estimate of safe spending.</p>
@@ -767,12 +914,19 @@ export function App({
             setLedgerView('ledger');
             requestAnimationFrame(() => entriesHeading.current?.focus());
           }} />}
-          {ledgerView !== 'year' && <div className="ledger-layout">
+          {ledgerView === 'outlook' && <>
+            {pendingRecordUndo && <p className="ledger-status">Entry recorded. <button type="button" className="text-button" disabled={ledgerBusy}
+              onClick={undoRecord}>Undo</button></p>}
+            <LedgerOutlook key={ledgerEpoch} ledger={ledger} month={selectedMonth} today={today} busy={ledgerBusy}
+              onSaveSettings={saveOutlookSettings} onRecord={recordOccurrence} onLink={linkOccurrence} onUnlink={unlinkTransaction}
+              onSetSkipped={setOccurrenceSkipped} onSaveExpectation={saveExpectation} onDeleteExpectation={deleteExpectation} />
+          </>}
+          {ledgerView !== 'year' && ledgerView !== 'outlook' && <div className="ledger-layout">
             <div className="ledger-main">
             {ledgerView === 'calendar' ? <LedgerCalendar ledger={ledger} month={selectedMonth}
               tagFilter={{ tagIds: reviewFilter.tagIds, tagMode: reviewFilter.tagMode, excludeTagIds: reviewFilter.excludeTagIds }}
               onOpenDay={openDay} /> : <>
-            {splitting ? <SplitEditor key={splitting.id} ledger={ledger} original={splitting} busy={ledgerBusy}
+            {splitting ? <SplitEditor key={splitting.id} ledger={ledger} original={splitting} parts={splitParts} busy={ledgerBusy} onPartsChange={setSplitParts}
               onCancel={() => { setSplitting(undefined); requestAnimationFrame(() => entriesHeading.current?.focus()); }}
               onSave={(parts, amounts) => saveSplit(splitting, parts, amounts)} /> :
             <section className="ledger-capture" aria-labelledby="capture-title">
@@ -854,9 +1008,9 @@ export function App({
               </div>}
               {savedMonthLink && <p className="ledger-status">Saved to another month. <button type="button" className="text-button"
                 onClick={() => { setSelectedMonth(savedMonthLink); setSavedMonthLink(''); }}>View {formatMonth(savedMonthLink)}</button></p>}
-              {pendingUndo && <p role="status" className="ledger-status">Entry deleted. <button type="button" className="text-button" disabled={ledgerBusy}
+              {pendingUndo && <p className="ledger-status">Entry deleted. <button type="button" className="text-button" disabled={ledgerBusy}
                 onClick={() => void undoDelete()}>Undo</button></p>}
-              {pendingSplitUndo && <p role="status" className="ledger-status">Entry split. <button type="button" className="text-button" disabled={ledgerBusy}
+              {pendingSplitUndo && <p className="ledger-status">Entry split. <button type="button" className="text-button" disabled={ledgerBusy}
                 onClick={undoSplit}>Undo split</button></p>}
               {visibleTransactions.length === 0 ? <p className="empty-state">{filterActive ? 'No entries match these filters.' : 'No records for this month.'}</p> : <ul className="ledger-list" aria-labelledby="entries-title">
                 {visibleTransactions.map((transaction) => {
@@ -867,7 +1021,7 @@ export function App({
                     <time dateTime={transaction.localDate}>{transaction.localDate.slice(5)}</time>
                     <div className="ledger-description">
                       <strong>{label}</strong>
-                      <span>{category?.name ?? (transaction.type === 'transfer' ? 'Transfer' : '')}{tags.length ? ` · ${tags.join(', ')}` : ''}{transaction.splitGroupId ? ' · Split' : ''}</span>
+                      <span>{category?.name ?? (transaction.type === 'transfer' ? 'Transfer' : '')}{tags.length ? ` · ${tags.join(', ')}` : ''}{transaction.splitGroupId ? ' · Split' : ''}{expectedName(transaction) ? ` · Expected: ${expectedName(transaction)}` : ''}</span>
                     </div>
                     <strong className={`ledger-amount${transaction.type === 'income' || transaction.type === 'refund' ? ' positive' : ''}`}>
                       {signFor(transaction)}{formatCash(parseCash(transaction.amount))}
@@ -878,7 +1032,14 @@ export function App({
                       <button type="button" className="secondary" disabled={ledgerBusy} aria-label={`Repeat ${label}`}
                         onClick={() => repeatEntry(transaction)}>Repeat</button>
                       {transaction.type !== 'transfer' && <button type="button" className="secondary" disabled={ledgerBusy} aria-label={`Split ${label}`}
-                        onClick={() => { clearEntry(); setSplitting(transaction); }}>Split</button>}
+                        onClick={() => {
+                          if (expectedName(transaction)) {
+                            setLedgerError('');
+                            setLedgerStatus(`${label} replaces expected ${expectedName(transaction)}. Unlink it in Outlook before splitting it.`);
+                            return;
+                          }
+                          clearEntry(); setSplitParts(initialSplitParts(transaction)); setSplitting(transaction);
+                        }}>Split</button>}
                       <button type="button" className="secondary" disabled={ledgerBusy} aria-label={`Delete ${label}`}
                         onClick={() => void deleteEntry(transaction)}>Delete</button>
                     </div>
@@ -892,7 +1053,7 @@ export function App({
               activeTrip={activeTrip} onFilterChange={setReviewFilter} onStartTrip={setActiveTrip} onEndTrip={() => setActiveTrip(undefined)}
               tagCreator={tagCreator} />
           </div>}
-          <p className="field-help">Recorded net is income minus expenses after refunds. It is not a bank balance or a prediction.</p>
+          {ledgerView !== 'outlook' && ledgerView !== 'year' && <p className="field-help">Recorded net is income minus expenses after refunds. It is not a bank balance or a prediction.</p>}
         </>}
       </section>
   );
@@ -902,7 +1063,7 @@ export function App({
     ? `Plan only · ${importedDocument.plan.accounts.length} accounts · ${importedDocument.plan.incomeSchedules.length + importedDocument.plan.transferSchedules.length + importedDocument.plan.purchaseSchedules.length} schedules`
     : importedDocument?.backupVersion === 2
       ? importedDocument.includedSections.map((section) => section === 'ledger'
-        ? `Ledger · ${importedDocument.ledger?.transactions.length ?? 0} transactions, ${importedDocument.ledger?.categories.length ?? 0} categories, ${importedDocument.ledger?.tags.length ?? 0} tags`
+        ? `Ledger · ${importedDocument.ledger?.transactions.length ?? 0} transactions, ${importedDocument.ledger?.categories.length ?? 0} categories, ${importedDocument.ledger?.tags.length ?? 0} tags, ${importedDocument.ledger?.expectations?.length ?? 0} expected items`
         : `Planning · ${importedDocument.plan?.accounts.length ?? 0} accounts, ${importedDocument.plan?.incomeSchedules.length ?? 0} income schedules`).join(' · ')
       : '';
   const emptyLedgerReplacement = pendingImport?.document.backupVersion === 2 &&
@@ -1002,7 +1163,7 @@ export function App({
         {ledger && <LedgerManagement ledger={ledger} busy={ledgerBusy} onSaveCategory={saveCategory} onSaveTag={saveTag} onDeleteTag={deleteTag} />}
       </section>}
       <div className="settings-page" hidden={!settingsOpen}>
-        <OfflineSupport busy={ledgerBusy || planBusy} hasUnsavedWork={ledgerHasDraft || tagHasDraft || planHasDrafts} />
+        <OfflineSupport busy={ledgerBusy || planBusy} hasUnsavedWork={ledgerHasDraft || Boolean(splitting) || tagHasDraft || planHasDrafts} />
         <details className="privacy-note"><summary>Privacy and recovery</summary>
           <p>{isTauri()
             ? 'Your records stay in this app’s local storage on this device. Anyone using your device account may see them. Export a backup before uninstalling, clearing app data or moving devices. Browser and app installations do not share data.'

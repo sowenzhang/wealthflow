@@ -50,6 +50,10 @@ export function Help({ onReturn, returnLabel = 'Back to your workspace' }: { onR
           filter summary shows the subset. Trip totals include every date, so bookings made before travel still count. Calendar shows
           each day and a day-by-category table; Year shows recorded net for each month and whether income is confirmed.
           Rename or archive categories and tags in Backup &amp; settings; past entries keep their totals. Deleting a tag removes it from its entries without changing any amounts.</li>
+        <li><strong>Look ahead with Outlook.</strong> Add expected income and bills with their schedule, then enter everyday spending still to
+          come (or a monthly target). Record the actual amount, match an entry you already recorded, or skip a month; a recorded or matched
+          item stops counting as expected. Tick both confirmations and enter spending to see a full projection; until then it is a
+          partial estimate. The projection is a spending estimate, not a bank balance.</li>
         <li><strong>Use Planning separately.</strong> Add the accounts and schedules needed for
           your projection. Bookkeeping does not require an account or a valid forecast.</li>
         <li><strong>Add Income.</strong> Enter your usual take-home pay and paydays. Use

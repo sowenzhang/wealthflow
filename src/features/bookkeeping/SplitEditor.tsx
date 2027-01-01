@@ -1,22 +1,22 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import type { LedgerDataset, LedgerTransaction } from '../../domain/ledger';
 import { parseAmountExpression, validateSplit, type SplitPartInput } from '../../domain/ledgerReview';
 import { formatCash, parseCash } from '../../domain/money';
 import { transactionLabel } from './format';
 
-export function SplitEditor({ ledger, original, busy, onSave, onCancel }: {
+/** The parent owns the parts so a draft survives switching views or workspaces. */
+export function SplitEditor({ ledger, original, parts, busy, onPartsChange, onSave, onCancel }: {
   ledger: LedgerDataset;
   original: LedgerTransaction;
+  parts: SplitPartInput[];
   busy: boolean;
+  onPartsChange: (parts: SplitPartInput[]) => void;
   onSave: (parts: SplitPartInput[], amounts: string[]) => void;
   onCancel: () => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus(); }, []);
-  const [parts, setParts] = useState<SplitPartInput[]>(() => [
-    { amount: original.amount, categoryId: original.categoryId!, tagIds: original.tagIds, note: original.note ?? '' },
-    { amount: '', categoryId: original.categoryId!, tagIds: original.tagIds, note: original.note ?? '' },
-  ]);
+  const setParts = (update: (current: SplitPartInput[]) => SplitPartInput[]) => onPartsChange(update(parts));
   const kind = original.type === 'income' ? 'income' : 'expense';
   const categories = ledger.categories.filter((category) => category.kind === kind &&
     (!category.archived || category.id === original.categoryId));

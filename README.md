@@ -3,8 +3,8 @@
 Wealthflow is a local-first household bookkeeping and planning app. The current
 product direction and milestone order live in
 [docs/wealthflow-v2](docs/wealthflow-v2/00-START-HERE.md). B1 adds an account-free
-Bookkeeping workspace alongside the existing Planning workspace, and B2 adds its
-review views. Outlook, Flow and later
+Bookkeeping workspace alongside the existing Planning workspace, B2 adds its
+review views and B3 adds a monthly Outlook. Flow and later
 milestones are not presented as shipped features. Existing Planning calculations
 and their regression tests remain in scope for compatibility.
 
@@ -201,8 +201,12 @@ B1 delivers the first account-free ledger and keeps Planning available. B2 adds
 review: calculator amounts, repeat and split entries, optional trip mode, category
 bars, tag filters and exclusions, trip totals across all dates, a calendar with a
 day-by-category table, annual recorded net, category/tag rename and archive, and
-permanent tag delete in Backup & settings. Continue with the next milestone in
-`docs/wealthflow-v2/05-DELIVERY.md`; do not treat future Outlook, Flow or forecast
+permanent tag delete in Backup & settings. B3 adds Outlook: recurring expected
+income and bills, record/match/skip/unlink per occurrence, month confirmations and
+a remaining-spending or monthly-target allowance. A month is labelled a projection
+only when income, bills and the allowance are all confirmed; otherwise it is a
+partial estimate. It is never a bank balance. Continue with the next milestone in
+`docs/wealthflow-v2/05-DELIVERY.md`; do not treat future Flow or forecast
 features in that brief as implemented. Automated
 browser/accessibility checks do not replace device-specific installation or
 assistive-technology testing.

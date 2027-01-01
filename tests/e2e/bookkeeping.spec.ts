@@ -127,8 +127,23 @@ for (const width of [320, 1280]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([]);
 
+    await page.getByRole('button', { name: 'Outlook', exact: true }).click();
+    const expected = page.getByRole('form', { name: 'Add expected item' });
+    await expected.getByLabel('Name').fill('Synthetic rent');
+    await expected.getByLabel('Amount (USD)').fill('900');
+    await expected.getByRole('button', { name: 'Add expected item' }).click();
+    await expect(page.getByRole('button', { name: /^Record Synthetic rent/ })).toBeVisible();
+    await page.locator('#allowance-amount').fill('150');
+    await page.getByRole('button', { name: 'Save everyday spending' }).click();
+    await expect(page.getByText('Partial estimate')).toBeVisible();
+    await page.getByRole('button', { name: /^Record Synthetic rent/ }).click();
+    await expect(page.getByLabel('Actual amount')).toBeFocused();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([]);
+    await page.getByRole('button', { name: 'Cancel' }).click();
+
     await page.getByRole('button', { name: 'Year', exact: true }).click();
-    await expect(page.getByRole('heading', { name: / recorded net$/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: / recorded and projected net$/ })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([]);
   });

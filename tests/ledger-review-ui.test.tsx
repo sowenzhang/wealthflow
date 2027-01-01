@@ -128,7 +128,7 @@ describe('bookkeeping review (B2)', () => {
     expect(within(list).getAllByRole('listitem')).toHaveLength(2);
 
     await user.click(screen.getByRole('button', { name: 'Year' }));
-    expect(await screen.findByRole('heading', { name: '2027 recorded net' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '2027 recorded and projected net' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'January 2027' }));
     expect(within(await entries()).getAllByRole('listitem')).toHaveLength(3);
   });
@@ -170,5 +170,63 @@ describe('bookkeeping review (B2)', () => {
     expect(entriesAfter.map((entry) => entry.amount).sort()).toEqual(['10.00', '25.00', '40.00']);
     expect(entriesAfter.every((entry) => entry.tagIds.length === 0)).toBe(true);
     expect(await screen.findAllByText(/Tag Synthetic trip deleted and removed from 1 entry/)).not.toHaveLength(0);
+  });
+
+  it('keeps an open edit draft and a split draft when a tag is deleted or the view changes', async () => {
+    const user = userEvent.setup();
+    const { repository } = await seeded();
+    renderApp(repository);
+    await user.click(await screen.findByRole('button', { name: 'Edit Synthetic trip dinner' }));
+    const amount = screen.getByLabelText('Amount (USD)');
+    await user.clear(amount);
+    await user.type(amount, '26.00');
+    await user.click(screen.getByRole('button', { name: 'Backup & settings' }));
+    await user.click(await screen.findByRole('button', { name: 'Delete Synthetic trip' }));
+    await user.click(screen.getByRole('button', { name: 'Delete permanently' }));
+    await waitFor(async () => expect((await repository.load()).tags).toEqual([]));
+    await user.click(screen.getByRole('button', { name: 'Back to Bookkeeping' }));
+    expect(await screen.findByLabelText('Amount (USD)')).toHaveValue('26.00');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(async () => expect((await repository.load()).transactions.find((entry) => entry.id === 'e2')).toMatchObject({ amount: '26.00', tagIds: [] }));
+
+    await user.click(await screen.findByRole('button', { name: 'Split Synthetic groceries' }));
+    await user.type(screen.getByLabelText('Amount (USD)', { selector: '#split-amount-1' }), '10');
+    await user.click(screen.getByRole('button', { name: 'Calendar' }));
+    await user.click(screen.getByRole('button', { name: 'Ledger' }));
+    expect(await screen.findByLabelText('Amount (USD)', { selector: '#split-amount-1' })).toHaveValue('10');
+  });
+
+  it('keeps transfer tags when a transfer is edited', async () => {
+    const user = userEvent.setup();
+    const repository = createLedgerRepository(crypto.randomUUID());
+    await repository.load();
+    await repository.createTag({ id: 'tag-move', name: 'Synthetic move', kind: 'general', archived: false });
+    await repository.createTransaction({
+      id: 't1', localDate: '2027-01-06', type: 'transfer', amount: '50.00', tagIds: ['tag-move'], note: 'Synthetic transfer',
+      createdAt: '2027-01-01T00:00:00.000Z', updatedAt: '2027-01-01T00:00:00.000Z',
+    });
+    renderApp(repository);
+    await user.click(await screen.findByRole('button', { name: /^Edit Synthetic transfer/ }));
+    const amount = screen.getByLabelText('Amount (USD)');
+    await user.clear(amount);
+    await user.type(amount, '55.00');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(async () => expect((await repository.load()).transactions[0]).toMatchObject({ amount: '55.00', tagIds: ['tag-move'] }));
+  });
+
+  it('explains instead of splitting an entry that replaces an expected item', async () => {
+    const user = userEvent.setup();
+    const { repository, id } = await seeded();
+    await repository.saveExpectation({
+      id: 'weekly-food', name: 'Synthetic food run', type: 'expense', amount: '40.00', categoryId: id('Groceries'),
+      recurrence: { type: 'monthly', anchorDate: '2027-01-05', weekendPolicy: 'none', day: 5 }, skippedDates: [],
+      revision: 1, createdAt: '2027-01-01T00:00:00.000Z', updatedAt: '2027-01-01T00:00:00.000Z',
+    }, 'create');
+    const groceries = (await repository.load()).transactions.find((entry) => entry.id === 'e1')!;
+    await repository.linkTransaction('e1', groceries.revision, JSON.stringify(['weekly-food', '2027-01-05']));
+    renderApp(repository);
+    await user.click(await screen.findByRole('button', { name: 'Split Synthetic groceries' }));
+    expect(await screen.findByText(/Unlink it in Outlook before splitting it/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save split' })).not.toBeInTheDocument();
   });
 });

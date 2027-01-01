@@ -246,3 +246,11 @@ export function frequentCategories(dataset: LedgerDataset, kind: 'income' | 'exp
     .sort((first, second) => counts.get(second.id)! - counts.get(first.id)! || first.displayOrder - second.displayOrder)
     .slice(0, limit);
 }
+
+/** Starts a split draft with the full amount on the first part and an empty second part, both inheriting category, tags and note. */
+export function initialSplitParts(original: LedgerTransaction): SplitPartInput[] {
+  return [
+    { amount: original.amount, categoryId: original.categoryId!, tagIds: original.tagIds, note: original.note ?? '' },
+    { amount: '', categoryId: original.categoryId!, tagIds: original.tagIds, note: original.note ?? '' },
+  ];
+}
