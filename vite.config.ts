@@ -1,20 +1,56 @@
 import react from '@vitejs/plugin-react';
 import { configDefaults, defineConfig } from 'vitest/config';
 import { VitePWA } from 'vite-plugin-pwa';
+import { cpSync, createReadStream } from 'node:fs';
+import { resolve } from 'node:path';
+import type { Connect } from 'vite';
+
+const publicFiles: Record<string, [string, string]> = {
+  '/': ['index.html', 'text/html; charset=utf-8'],
+  '/privacy/': ['privacy/index.html', 'text/html; charset=utf-8'],
+  '/site.css': ['site.css', 'text/css; charset=utf-8'],
+  '/site.js': ['site.js', 'application/javascript; charset=utf-8'],
+  '/demo-bookkeeping.png': ['demo-bookkeeping.png', 'image/png'],
+  '/demo-planning.png': ['demo-planning.png', 'image/png'],
+  '/demo-flow.png': ['demo-flow.png', 'image/png'],
+  '/sitemap.xml': ['sitemap.xml', 'application/xml; charset=utf-8'],
+  '/robots.txt': ['robots.txt', 'text/plain; charset=utf-8'],
+  '/icon.svg': ['../public/icon.svg', 'image/svg+xml'],
+  '/sw.js': ['sw.js', 'application/javascript; charset=utf-8'],
+};
+
+const publicSiteMiddleware: Connect.NextHandleFunction = (request, response, next) => {
+  const path = request.url?.split('?')[0] ?? '';
+  const file = publicFiles[path];
+  if (!file || (request.method !== 'GET' && request.method !== 'HEAD')) { next(); return; }
+  response.setHeader('Content-Type', file[1]);
+  if (request.method === 'HEAD') { response.end(); return; }
+  const stream = createReadStream(resolve('site', file[0]));
+  stream.on('error', (error) => { response.statusCode = 500; response.end(String(error)); });
+  stream.pipe(response);
+};
 
 export default defineConfig({
-  base: './',
-  envPrefix: ['VITE_', 'TAURI_ENV_'],
+  base: '/app/',
   server: {
     port: 1420,
     strictPort: true,
-    host: process.env.TAURI_DEV_HOST || '127.0.0.1',
-    watch: { ignored: ['**/src-tauri/**'] },
+    host: '127.0.0.1',
   },
+  build: { outDir: 'dist/app' },
   plugins: [
     react(),
+    {
+      name: 'public-site',
+      configureServer(server) {
+        server.middlewares.use(publicSiteMiddleware);
+      },
+      closeBundle() {
+        cpSync('site', 'dist', { recursive: true });
+        cpSync('public/icon.svg', 'dist/icon.svg');
+      },
+    },
     VitePWA({
-      disable: Boolean(process.env.TAURI_ENV_PLATFORM),
       registerType: 'prompt',
       injectRegister: false,
       includeAssets: ['icon.svg', 'apple-touch-icon-180x180.png', 'favicon.ico', 'pwa-64x64.png'],
@@ -41,7 +77,7 @@ export default defineConfig({
         skipWaiting: false,
         globPatterns: ['**/*.{js,css,html}'],
         navigateFallback: 'index.html',
-        navigateFallbackAllowlist: [/\/(?:index\.html)?$/],
+        navigateFallbackAllowlist: [/^\/app\/(?:index\.html)?$/],
         runtimeCaching: [],
       },
       devOptions: { enabled: false },

@@ -11,7 +11,7 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   webServer: {
-    command: 'node .\\node_modules\\vite\\bin\\vite.js preview --host 127.0.0.1 --port 4285 --strictPort',
+    command: 'node .\\node_modules\\vite\\bin\\vite.js preview --host 127.0.0.1 --port 4285 --strictPort --outDir dist --base /',
     url: 'http://127.0.0.1:4285',
     reuseExistingServer: false,
   },

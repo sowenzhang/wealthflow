@@ -10,7 +10,7 @@ Wealthflow starts as a **single-user local-first utility**, not a financial acco
 
 - Persist only the minimal user-entered data and local settings.
 - Export a human-readable, versioned JSON backup with a conspicuous warning that it contains private financial information. Import must validate schema, explain whether it merges or replaces, and avoid accidental data loss.
-- Design storage abstraction to permit device-local encryption/native secure storage later. Do not advertise browser IndexedDB as encrypted-at-rest by Wealthflow.
+- Do not advertise browser IndexedDB as encrypted-at-rest by Wealthflow.
 - Do not log financial values or exported files to consoles, telemetry, or errors by default.
 - Local activity log (D-053, amended by D-055): a device-only IndexedDB store, separate from records and backups and never transmitted. It records only allowlisted event and diagnostic categories; a failing amount may be represented by its sign. It does not record exception messages, stacks, arbitrary strings, numeric details, notes or financial values. Activity timestamps still show when the app was used. Older log entries are deleted on upgrade because they could contain private text; retention settings and financial records are not changed. Retention is per local day (default 3; Off/1/2/3) with a 5,000-event cap. Viewing, downloading (user-initiated file) and clearing are third-level actions under Backup & settings.
 - Offline forecasts and schedule creation work without any external endpoint.
@@ -33,12 +33,13 @@ Wealthflow starts as a **single-user local-first utility**, not a financial acco
 - Transactions reject stale-tab saves instead of overwriting another tab's current plan. Incompatible stored data is retained. Only explicit import/reset can replace it; failed writes preserve the prior record.
 - Reset requires typing `RESET` and warns about backup responsibility. It atomically saves an empty plan, leaving downloaded files/static caches alone. Browser profile/origin changes, site cleanup, uninstall or device loss can still make data unavailable.
 - Current versions are known and explicit; no speculative migration or silent fallback is implemented. New database/plan/backup/calculation versions require a deliberate compatibility/migration release.
-- Automated WCAG checks cover the tested mobile/desktop workspace and an income editor. Native confirmations, labels/focus, keyboard chart-table alternatives and no color-only funding statuses are retained. Browser/device and assistive-technology behavior still varies.
+- Automated WCAG checks cover the tested mobile/desktop workspace and an income editor. Labels/focus, keyboard chart-table alternatives and no color-only funding statuses are retained. Browser/device and assistive-technology behavior still varies.
 
 ## Distribution
 
-Android disables OS cloud backup and automatic app-data device transfer using
-manifest flags and data-extraction exclusions. Portability remains an explicit
-JSON backup chosen by the user, not an implicit upload of WebView storage.
-
-A published static PWA may need static hosting for initial delivery, but forecasting and user storage need **no backend server**. The owner-approved Tauri 2 desktop/Android wrapper bundles assets for offline first launch, not a cloud migration. It keeps plans in its local WebView profile and grants file access through explicit system backup pickers; no broad storage permission, financial upload or analytics is introduced. Browser, native and debug installations have separate data. Native updates are installer/store-managed; users must save work and back up first. Uninstall/app-data cleanup may erase plans. Publisher signing, real-device checks, store privacy disclosures and submission remain release prerequisites.
+The website and PWA need static hosting for initial delivery, but forecasting
+and user storage need **no backend server**. Browser profiles and different
+origins have separate data; use explicit JSON backups to move records. PWA
+installation is optional and does not back up records. Browser cleanup or
+device loss can erase local data. No native packaging or store submission is
+required. Real browser/device checks remain release prerequisites.

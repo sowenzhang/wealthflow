@@ -4,7 +4,7 @@ import { serializeBackup } from '../../src/storage/backup';
 import { syntheticPlan } from '../fixtures';
 
 test('a fresh install opens account-free Bookkeeping and stores exact-cent entries', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/app/');
   await expect(page.getByRole('heading', { name: 'Bookkeeping' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Bookkeeping', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('heading', { name: 'Your savings plan' })).toHaveCount(0);
@@ -25,7 +25,7 @@ test('a fresh install opens account-free Bookkeeping and stores exact-cent entri
 
 test('a saved entry is visible in the first desktop viewport', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 768 });
-  await page.goto('/');
+  await page.goto('/app/');
   await page.getByLabel('Amount (USD)').fill('12.25');
   await page.getByLabel('Amount (USD)').press('Enter');
   const entry = page.getByRole('list', { name: / entries$/ }).getByRole('listitem').first();
@@ -45,7 +45,7 @@ test('a saved entry is visible in the first desktop viewport', async ({ page }) 
 
 test('capture controls do not overlap at the desktop layout breakpoint', async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 768 });
-  await page.goto('/');
+  await page.goto('/app/');
   const controls = await Promise.all(['#entry-amount', '#entry-type', '#entry-category', '#entry-date']
     .map((selector) => page.locator(selector).boundingBox()));
   for (let index = 1; index < controls.length; index += 1) {
@@ -55,7 +55,7 @@ test('capture controls do not overlap at the desktop layout breakpoint', async (
 });
 
 test('Backup & settings replaces the workspace, retains drafts, and returns keyboard focus', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/app/');
   const amount = page.getByRole('region', { name: 'Bookkeeping' }).getByLabel('Amount (USD)');
   await amount.fill('12.25');
   const settings = page.getByRole('button', { name: 'Backup & settings' });
@@ -83,7 +83,7 @@ test('Backup & settings replaces the workspace, retains drafts, and returns keyb
 });
 
 test('a plan-only restore keeps the ledger draft and returns focus to the file control', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/app/');
   const amount = page.getByLabel('Amount (USD)');
   await amount.fill('12.25');
   await page.getByRole('button', { name: 'Backup & settings' }).click();
@@ -102,11 +102,11 @@ test('a plan-only restore keeps the ledger draft and returns focus to the file c
 });
 
 test('backup history updates in another open tab', async ({ page, context }) => {
-  await page.goto('/');
+  await page.goto('/app/');
   await page.getByRole('button', { name: 'Backup & settings' }).click();
   await expect(page.getByText(/No browser download recorded/)).toBeVisible();
   const other = await context.newPage();
-  await other.goto('/');
+  await other.goto('/app/');
   await other.getByRole('button', { name: 'Backup & settings' }).click();
   const download = other.waitForEvent('download');
   await other.getByRole('button', { name: 'Export ledger JSON' }).click();
@@ -118,7 +118,7 @@ test('backup history updates in another open tab', async ({ page, context }) => 
 for (const width of [320, 1280]) {
   test(`ledger focus clears labels and trip dates stay optional at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto('/');
+    await page.goto('/app/');
     const amount = page.getByLabel('Amount (USD)');
     await amount.focus();
     await expect(amount).toBeFocused();
@@ -149,7 +149,7 @@ for (const width of [320, 1280]) {
 for (const width of [320, 1280]) {
   test(`review views fit, reconcile, and pass accessibility checks at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto('/');
+    await page.goto('/app/');
     const amount = page.getByLabel('Amount (USD)');
     const rows = page.getByRole('list', { name: / entries$/ }).getByRole('listitem');
     await amount.fill('12.50+7.50');
@@ -197,7 +197,7 @@ for (const width of [320, 1280]) {
 
 test('Planning tab labels fit at 320px and Help returns to the page that opened it', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
-  await page.goto('/');
+  await page.goto('/app/');
   const brandTop = (await page.locator('.brand').boundingBox())!.y;
   expect(Math.abs((await page.getByRole('button', { name: 'Backup & settings' }).boundingBox())!.y - brandTop)).toBeLessThan(8);
   await page.getByRole('button', { name: 'Savings Plan', exact: true }).click();

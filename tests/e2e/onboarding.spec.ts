@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 for (const width of [1280, 360]) {
   test(`first-run guide stays usable and positioned at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 800 });
-    await page.goto('/');
+    await page.goto('/app/');
     await page.getByRole('button', { name: 'Savings Plan', exact: true }).click();
     const guide = page.getByRole('dialog');
     await expect(guide).toBeVisible();

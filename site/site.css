@@ -1,0 +1,64 @@
+:root { color: #191d29; background: #faf9f6; font-family: system-ui, "Segoe UI", sans-serif; line-height: 1.6; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+a { color: #2549bd; text-underline-offset: 4px; }
+a:focus-visible { outline: 3px solid #2549bd; outline-offset: 4px; }
+[hidden] { display: none !important; }
+.shell { max-width: 1120px; margin: auto; padding: 0 24px; }
+header { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 22px 0; border-bottom: 1px solid #d7d9e1; }
+.brand { color: #191d29; font-size: 23px; font-weight: 700; letter-spacing: -1px; text-decoration: none; }
+.brand span { color: #2549bd; }
+nav { display: flex; gap: 20px; flex-wrap: wrap; }
+main { padding: 64px 0; }
+.hero-stage { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.5fr) minmax(0, 1fr); grid-template-rows: auto auto auto; gap: 24px 26px; align-items: center; margin: 12px 0 64px; }
+.hero { grid-area: 1 / 2 / 3 / 3; max-width: 630px; width: 100%; margin: auto; text-align: center; }
+h1, h2 { font-family: Georgia, serif; font-weight: 400; line-height: 1.15; }
+h1 { font-size: clamp(36px, 5vw, 58px); margin: 0 0 24px; }
+h2 { font-size: clamp(28px, 3vw, 38px); }
+p { color: #51596c; }
+.hero p { font-size: 18px; }
+.hero .hero-note { font-size: 14px; }
+.actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin: 28px 0; }
+.button { display: inline-flex; min-height: 48px; align-items: center; justify-content: center; padding: 10px 20px; border: 1px solid #2549bd; border-radius: 4px; background: #2549bd; color: white; font-weight: 600; text-decoration: none; }
+.secondary { background: transparent; color: #2549bd; }
+.demo-kicker { color: #2549bd; font-weight: 700; letter-spacing: .12em; font-size: 11px; }
+.preview-card { min-width: 0; width: 100%; margin: 0; padding: 7px; border: 1px solid #d7d9e1; border-radius: 8px; background: #fff; box-shadow: 0 7px 18px #191d2910; transition: transform .2s ease, border-color .2s ease; }
+.preview-card a { position: relative; display: block; }
+.preview-card a:focus-visible { outline: 3px solid #2549bd; outline-offset: 3px; }
+.preview-card img { display: block; width: 100%; height: auto; border: 1px solid #e4e6ed; border-radius: 3px; }
+.preview-card figcaption { display: flex; justify-content: space-between; gap: 4px 8px; flex-wrap: wrap; padding: 7px 2px 2px; font-size: 10px; color: #51596c; }
+.preview-card figcaption strong { color: #191d29; font-size: 12px; }
+.preview-open { position: absolute; right: 5px; bottom: 5px; display: grid; place-items: center; width: 28px; height: 28px; background: #2549bd; color: #fff; border-radius: 4px; font-size: 18px; }
+.preview-bookkeeping { grid-area: 1 / 1 / 3 / 2; transform: rotate(-2deg); }
+.preview-planning { grid-area: 1 / 3 / 2 / 4; transform: rotate(2deg); }
+.preview-flow { grid-area: 2 / 3 / 3 / 4; transform: rotate(-1deg); }
+.preview-card:hover, .preview-card:focus-within { transform: rotate(0) scale(1.04); border-color: #2549bd; }
+.demo-disclaimer { grid-area: 3 / 1 / 4 / -1; text-align: center; margin: 8px 0 0; font-size: 13px; }
+.demo-disclaimer span { display: inline-block; margin-right: 8px; color: #2549bd; font-size: 10px; font-weight: 700; letter-spacing: .06em; }
+.preview-dialog { width: min(1200px, 95vw); max-width: 95vw; max-height: 94dvh; padding: 0; border: 1px solid #d7d9e1; border-radius: 8px; background: #faf9f6; color: #191d29; overflow: hidden; }
+.preview-dialog::backdrop { background: #191d29b8; }
+.preview-shell { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; max-height: 92dvh; padding: 16px; }
+.preview-heading { display: flex; justify-content: space-between; align-items: start; gap: 12px; margin-bottom: 10px; }
+.preview-heading h2 { margin: 2px 0 0; font-size: 26px; }
+.preview-dialog button { min-width: 44px; min-height: 44px; border: 1px solid #aab8eb; border-radius: 4px; background: #fff; color: #2549bd; padding: 6px 10px; font: inherit; font-size: 14px; cursor: pointer; }
+.preview-dialog button:hover { background: #e8edfb; }
+.preview-dialog button:focus-visible { outline: 3px solid #2549bd; outline-offset: 2px; }
+.preview-image-area { min-height: 0; overflow: auto; background: #fff; border: 1px solid #d7d9e1; }
+.preview-image-area:focus-visible { outline: 3px solid #2549bd; outline-offset: -3px; }
+.preview-image-area img { display: block; width: auto; height: auto; max-width: 100%; max-height: calc(92dvh - 155px); margin: auto; }
+.preview-image-area.zoomed img { width: 1440px; max-width: none; max-height: none; }
+.preview-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-top: 10px; }
+.preview-controls span { min-width: 46px; text-align: center; font-size: 13px; }
+.preview-open { overflow: hidden; }
+@media (prefers-reduced-motion: reduce) { .preview-card { transition: none; } }
+.features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; border-top: 1px solid #d7d9e1; padding-top: 32px; }
+.features h3 { margin-bottom: 4px; }
+.features p { margin-top: 4px; }
+.detail { max-width: 760px; margin: 64px auto 0; border-top: 1px solid #d7d9e1; padding-top: 32px; }
+.detail .actions { justify-content: flex-start; }
+.faq h3 { margin-top: 22px; margin-bottom: 3px; }
+.faq p { margin-top: 0; }
+footer { border-top: 1px solid #d7d9e1; padding: 24px 0 40px; text-align: center; }
+@media (max-width: 900px) { .hero-stage { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px 16px; } .hero { grid-area: 1 / 1 / 2 / -1; } .preview-bookkeeping { grid-area: 2 / 1; } .preview-planning { grid-area: 2 / 2; } .preview-flow { grid-area: 2 / 3; } .demo-disclaimer { grid-area: 3 / 1 / 4 / -1; } }
+@media (max-width: 700px) { .features { grid-template-columns: 1fr; gap: 12px; } main { padding-top: 40px; } header { align-items: flex-start; } }
+@media (max-width: 480px) { .hero-stage { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; margin-bottom: 42px; } .hero { grid-area: 1 / 1 / 2 / -1; } .preview-card { margin: auto; } .preview-bookkeeping { grid-area: 2 / 1; } .preview-planning { grid-area: 2 / 2; } .preview-flow { grid-area: 3 / 1 / 4 / -1; width: 65%; } .demo-disclaimer { grid-area: 4 / 1 / 5 / -1; } .preview-dialog button { font-size: 13px; padding: 6px; } }

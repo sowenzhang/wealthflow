@@ -14,7 +14,7 @@ test('repeated paycheck cancellation, settings discard and baseline-only positio
     startDate: plan.asOfDate, active: true,
     recurrence: { type: 'monthly', anchorDate: plan.asOfDate, day: 1, weekendPolicy: 'none' },
   });
-  await page.goto('/');
+  await page.goto('/app/');
   await page.getByRole('button', { name: 'Savings Plan', exact: true }).click();
   await page.getByRole('button', { name: 'Backup & settings' }).click();
   await page.getByLabel('Import plan JSON').setInputFiles({

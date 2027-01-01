@@ -7,7 +7,7 @@ const axe = async (page: import('@playwright/test').Page) =>
 for (const width of [320, 1280]) {
   test(`Flow reconciles recorded entries, drills into the ledger and passes accessibility checks at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto('/');
+    await page.goto('/app/');
     const amount = page.getByLabel('Amount (USD)');
     const rows = page.getByRole('list', { name: / entries$/ }).getByRole('listitem');
     await amount.fill('20');

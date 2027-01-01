@@ -90,7 +90,8 @@ export function App({
   const [backupHistoryError, setBackupHistoryError] = useState('');
   const [ledgerBusy, setLedgerBusy] = useState(false);
   const [ledgerHasDraft, setLedgerHasDraft] = useState(false);
-  const [page, setPage] = useState<'workspace' | 'settings' | 'help' | 'activity'>('workspace');
+  const [installRequested] = useState(() => new URLSearchParams(window.location.search).get('install') === '1');
+  const [page, setPage] = useState<'workspace' | 'settings' | 'help' | 'activity'>(installRequested ? 'settings' : 'workspace');
   const [helpReturnPage, setHelpReturnPage] = useState<'workspace' | 'settings' | 'activity'>('workspace');
   const [settingsScope, setSettingsScope] = useState<'bookkeeping' | 'planning'>(workspace === 'planning' ? 'planning' : 'bookkeeping');
   const [selectedMonth, setSelectedMonth] = useState(today.slice(0, 7));
@@ -269,12 +270,17 @@ export function App({
     } else if (settingsOpen) {
       window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
       settingsHeading.current?.focus({ preventScroll: true });
+      if (installRequested) requestAnimationFrame(() => {
+        const installation = document.getElementById('offline-title');
+        installation?.scrollIntoView?.({ block: 'center' });
+        installation?.focus({ preventScroll: true });
+      });
     } else if (restoreSettingsFocus.current) {
       window.scrollTo({ top: settingsScroll.current, left: 0, behavior: 'auto' });
       settingsButton.current?.focus({ preventScroll: true });
       restoreSettingsFocus.current = false;
     }
-  }, [page, settingsOpen]);
+  }, [page, settingsOpen, installRequested]);
   useEffect(() => {
     if (settingsOpen && settingsScope === 'bookkeeping' && pendingImport && !ledgerBusy) restoreHeading.current?.focus();
     if (settingsOpen && settingsScope === 'bookkeeping' && !pendingImport && !ledgerBusy && restoreLedgerImportFocus.current) {
@@ -1239,7 +1245,7 @@ export function App({
     <a className="skip-link" href="#app-main">Skip to content</a>
     <header className="site-header app-shell-header">
       <div className="brand">
-        <span className="wordmark">wealthflow<span aria-hidden="true">.</span></span>
+        <a className="wordmark" href="/" aria-label="Wealthflow home" title="Back to the Wealthflow website">wealthflow<span aria-hidden="true">.</span></a>
         <button type="button" className="help-button" ref={helpButton} aria-label="Help about Wealthflow" title="Help about Wealthflow"
           aria-current={helpOpen ? 'page' : undefined} onClick={() => {
             if (helpOpen) {
@@ -1372,7 +1378,9 @@ export function App({
       </div>}
       </ErrorBoundary>
     </main>
-    {workspace !== 'planning' ? !ledgerLoading && <footer>Stored on this device · Manual records and projections are not financial advice</footer> :
-      planningReady && <footer>Stored on this device · Manual records and projections are not financial advice</footer>}
+    {(workspace !== 'planning' ? !ledgerLoading : planningReady) && <footer>
+      <span>Stored on this device · Manual records and projections are not financial advice</span>
+      <a href="/">Back to website</a>
+    </footer>}
   </ActivityLogContext.Provider>;
 }
