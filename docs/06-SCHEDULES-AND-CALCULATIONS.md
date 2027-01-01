@@ -1,5 +1,7 @@
 # Schedule and Forecast Rules (Authoritative)
 
+> Scope under [Wealthflow v2](wealthflow-v2/00-START-HERE.md): these rules still govern Planning schedules and forecasts. Bookkeeping ledger totals follow [03-RECORDS.md](wealthflow-v2/03-RECORDS.md) and [06-TESTS.md](wealthflow-v2/06-TESTS.md). Transfers are excluded from income and expense totals, and refunds reduce expenses.
+
 Implement and test these rules before polishing charts. Changes require updating this document and acceptance examples.
 
 ## Calendar and occurrence generation
