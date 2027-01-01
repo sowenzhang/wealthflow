@@ -68,6 +68,21 @@ data remain local to this browser profile or native app profile; they do not
 sync across devices or installations. Planning settings and plan-only JSON
 backup controls are under **Planning settings & backups** on the same page.
 
+## Activity log
+
+Wealthflow keeps a private, device-only activity log to help troubleshoot:
+actions such as adding, editing or deleting an entry, saving the plan or
+restoring a backup, plus every refused or failed action with its reason and,
+for unexpected errors, a technical trace. It never records amounts, names,
+notes or record dates; an amount involved in a failure is logged only as
+positive, negative, zero or not a number, and names you typed are replaced by
+`[name]`. Days roll over at local midnight and are kept for 3 days by default
+(Off, 1, 3, 7 or 14 days, at most 5,000 events). Under **Backup & settings →
+Activity log** choose how long to keep it or open **View activity log** to
+filter problems, download a `.log` file (JSON Lines) to share yourself, or
+clear it. The log is stored separately from your records, is not included in
+backups and is never uploaded.
+
 ## Use the Plan workspace
 
 1. **Accounts:** add the spendable/checking account receiving your pay, its starting cash and balance date. Add savings/brokerage/529 destinations as needed. Balances are manual snapshots; account deletion is blocked while schedules reference it.

@@ -570,6 +570,34 @@ button.danger:hover:not(:disabled) { background: #86311d; }
 .reserve-plan-fields { display: flex; flex-wrap: wrap; gap: 16px 24px; margin: 12px 0; }
 .reserve-plan-fields label { display: grid; gap: 6px; margin: 0; }
 .reserve-diff { font-variant-numeric: tabular-nums; margin: 8px 0 12px; }
+.activity-settings { margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--line); }
+.activity-settings h2 { margin: 0 0 8px; }
+.activity-settings-row { display: flex; flex-wrap: wrap; align-items: end; gap: 16px 24px; margin-top: 16px; }
+.activity-settings-row select { display: block; margin-top: 8px; min-width: 160px; }
+.activity-page { width: 100%; max-width: 860px; margin-inline: auto; }
+.activity-page > .text-button { margin-inline-start: -12px; }
+.activity-page h1 { margin-bottom: 12px; }
+.activity-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin: 20px 0; }
+.activity-toolbar .actions { margin: 0; }
+.activity-empty { color: var(--muted); margin: 32px 0; }
+.activity-day { margin: 28px 0; }
+.activity-day h2 { font-size: 17px; margin: 0 0 8px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.activity-count { font: 13px system-ui, sans-serif; color: var(--muted); font-weight: 400; }
+.activity-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.activity-entry { display: grid; grid-template-columns: 96px 80px minmax(0, 1fr); gap: 4px 16px; align-items: baseline; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.activity-entry time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.activity-level { font-size: 12px; font-weight: 600; color: var(--muted); }
+.activity-entry.level-warning .activity-level { color: #7a4a00; }
+.activity-entry.level-error .activity-level, .activity-entry.level-error .activity-reason { color: var(--rust); }
+.activity-body { display: grid; gap: 4px; min-width: 0; }
+.activity-detail { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.activity-reason { overflow-wrap: anywhere; }
+.activity-body details summary { cursor: pointer; font-size: 13px; color: var(--cobalt); }
+.activity-body pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; background: #f1f2f6; padding: 10px; margin: 6px 0 0; max-height: 320px; overflow: auto; }
+@media (max-width: 760px) {
+  .activity-entry { grid-template-columns: auto minmax(0, 1fr); }
+  .activity-body { grid-column: 1 / -1; }
+}
 @media (max-width: 760px) {
   .ledger-totals.with-projection { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .flow-diagram svg { display: none; }

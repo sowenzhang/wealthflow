@@ -101,6 +101,11 @@ export function Help({ onReturn, returnLabel = 'Back to your workspace' }: { onR
         confirmation; it does not merge. Browser profiles and native installations do not sync.
         Clearing browser or app data, uninstalling, or losing a device can remove your records. Local storage and backup files are
         not encrypted by Wealthflow; keep backups private.</p>
+      <p>To help troubleshoot, Wealthflow keeps a private activity log on this device: what you did
+        (for example added or deleted an entry) and what went wrong, with the reason. It holds no
+        amounts, names or notes; an amount in an error shows only whether it was positive or negative.
+        It is kept for 3 days by default, is not included in backups and is never sent anywhere. Change
+        how long it is kept, view it, download it or turn it off under Backup &amp; settings → Activity log.</p>
     </section>
     <button type="button" className="secondary" onClick={onReturn}>{returnLabel}</button>
   </article>;

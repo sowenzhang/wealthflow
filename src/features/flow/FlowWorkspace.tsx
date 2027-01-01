@@ -13,6 +13,7 @@ import { ProjectionChart } from '../ProjectionChart';
 import { formatDate } from '../shared';
 import { FlowDiagram } from './FlowDiagram';
 import { ReserveSnapshot } from './ReserveSnapshot';
+import { useActivityLog } from '../activity/activityContext';
 
 type Mode = 'recorded' | 'planned';
 type PlanState = { status: 'loading' } | { status: 'none' } | { status: 'ready'; plan: Plan } | { status: 'error'; message: string };
@@ -62,6 +63,7 @@ export function FlowWorkspace({
   const detailHeading = useRef<HTMLHeadingElement>(null);
   const focusDetail = useRef(false);
   const returnFocus = useRef<HTMLElement | null>(null);
+  const activity = useActivityLog();
 
   useEffect(() => {
     if (!visible) return;
@@ -108,9 +110,10 @@ export function FlowWorkspace({
     setSelectedId((current) => current === link.id ? undefined : link.id);
   }
 
-  async function guarded(action: () => Promise<string>) {
+  async function guarded(event: string, action: () => Promise<string>) {
     if (busyRef.current) return false;
     if (planHasDrafts) {
+      activity.failure(event, new Error('Planning has unsaved changes.'));
       setError('Planning has unsaved changes. Save or discard them in Planning first, so nothing is lost.');
       return false;
     }
@@ -121,9 +124,11 @@ export function FlowWorkspace({
     setStatus('');
     try {
       setStatus(await action());
+      activity.action(event);
       onPlanChanged();
       return true;
     } catch (cause) {
+      activity.failure(event, cause);
       setError(message(cause, 'Could not update Planning. Your saved plan was not changed.'));
       return false;
     } finally {
@@ -144,12 +149,12 @@ export function FlowWorkspace({
   // An undo belongs to the plan it changed; a restored or replaced plan drops it.
   const undo = undoChange && plan?.planId === undoChange.planId ? undoChange : undefined;
 
-  const copyReserve = (change: ReserveChange) => guarded(async () => {
+  const copyReserve = (change: ReserveChange) => guarded('reserve.copy', async () => {
     await writeReserve(change, 'apply');
     setUndo(change);
     return `Essential reserve copied to Planning: ${formatCash(change.after.monthlyEssentialReserveCents ?? 0)} a month.`;
   });
-  const undoReserve = () => guarded(async () => {
+  const undoReserve = () => guarded('reserve.undo', async () => {
     if (!undo) throw new PlanInputError('There is no reserve change to undo.');
     await writeReserve(undo, 'undo');
     setUndo(undefined);
@@ -250,8 +255,8 @@ export function FlowWorkspace({
         </select>
       </label> : <span className="flow-toolbar-spacer" />}
       <div className="view-switch" role="group" aria-label="Flow source">
-        <button type="button" aria-pressed={mode === 'recorded'} onClick={() => { setMode('recorded'); setStatus(''); }}>Recorded</button>
-        <button type="button" aria-pressed={mode === 'planned'} onClick={() => { setMode('planned'); setStatus(''); }}>Planned</button>
+        <button type="button" aria-pressed={mode === 'recorded'} onClick={() => { if (mode !== 'recorded') activity.action('navigate.flow-mode', { to: 'recorded' }); setMode('recorded'); setStatus(''); }}>Recorded</button>
+        <button type="button" aria-pressed={mode === 'planned'} onClick={() => { if (mode !== 'planned') activity.action('navigate.flow-mode', { to: 'planned' }); setMode('planned'); setStatus(''); }}>Planned</button>
       </div>
     </div>
     {status && <p role="status" className="ledger-status">{status}</p>}
