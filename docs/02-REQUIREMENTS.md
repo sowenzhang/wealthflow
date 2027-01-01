@@ -54,7 +54,7 @@ One local user per installation. USD in MVP, but the design must not embed `$` i
 
 ## P1 — Possible after MVP
 
-- Owner-approved post-MVP package via Tauri 2 for desktop and Android, retaining the PWA. Native biometric lock and local reminders remain deferred.
+- Native packaging and biometric lock are not current targets. The product is the static website plus an installable PWA; local reminders remain deferred.
 - Explicit interest/APY for savings and 529 asset mixes; live prices via optional provider and user consent.
 - Import/export CSV of schedules; recurring raises and bonus assumptions; multi-currency.
 - Shareable *redacted* scenario summary, not personal account data.

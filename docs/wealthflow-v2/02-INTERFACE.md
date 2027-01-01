@@ -1,6 +1,6 @@
 # Interface specification
 
-Use the proportions of a printed financial statement with a fast keyboard editor. Keep the wordmark. Replace forest green throughout, including icons, focus states, chart series, the manifest and the native shell where applicable. Do not confine the change to a theme toggle.
+Use the proportions of a printed financial statement with a fast keyboard editor. Keep the wordmark. Replace forest green throughout, including icons, focus states, chart series and the PWA manifest. Do not confine the change to a theme toggle.
 
 ## Visual system
 
@@ -14,6 +14,8 @@ Use the proportions of a printed financial statement with a fast keyboard editor
 | Rust | #A23D25 | Negative values with minus signs and labels |
 
 Use system sans for controls, Georgia or a local serif for month titles, and tabular numerals for amounts. Use 16 px inputs, 14–16 px table text, 32–42 px month title, 4 px button corners, 44 px touch targets. Prefer whitespace and hairline rules. Avoid dashboard tile grids, gradient backgrounds, decorative icons, giant empty onboarding panels, floating shadows and oversized rounded panels. No downloaded fonts.
+
+Public preview screenshots sit around the hero with explicit demo labels so they are not mistaken for live controls. Clicking a preview opens a centered, keyboard-accessible viewer with zoom and Escape support; links open the screenshot directly without JavaScript. Keep motion minimal and respect reduced-motion preferences. The app and privacy page offer explicit routes back to the public website.
 
 ## Desktop
 

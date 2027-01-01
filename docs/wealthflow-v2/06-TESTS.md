@@ -1,6 +1,6 @@
 # Acceptance and regression tests
 
-Use synthetic records in a disposable profile. Capture the pre-change baseline. With the repository's supported Node version run npm ci, npm test, npm run lint, npm run build and npm run test:smoke. Check current package scripts for changes. Run the applicable existing native checks when touching shared storage or file handling. Report blocked checks explicitly.
+Use synthetic records in a disposable profile. Capture the pre-change baseline. With the repository's supported Node version run npm ci, npm test, npm run lint, npm run build and npm run test:smoke. Check current package scripts for changes. Test web backup paths when touching shared storage or file handling. Report blocked checks explicitly.
 
 ## A. First launch and edits
 
@@ -12,7 +12,7 @@ Seed a version 1 baseline plan with income, transfer and brokerage purchase. Cap
 
 ## C. Recovery and isolation
 
-Round trip a ledger-only backup, a combined backup and a legacy plan-only file. The last leaves ledger contents identical. Reject invalid dates, unknown versions, orphaned tags, duplicates, malformed money, corrupt JSON and oversized files. Cancel replacement and simulate an aborted transaction midway through restore. Confirm no partial writes. Test limits just below, at and above the cap with multibyte notes. Exercise browser and native paths. Never display a successful backup after a failed save.
+Round trip a ledger-only backup, a combined backup and a legacy plan-only file. The last leaves ledger contents identical. Reject invalid dates, unknown versions, orphaned tags, duplicates, malformed money and corrupt JSON. Cancel replacement and simulate an aborted transaction midway through restore. Confirm no partial writes. Test large synthetic backups with multibyte notes and report device memory limits explicitly; there is no application-set file-size cap. Exercise browser file paths. Never display a successful backup after a failed save.
 
 ## D. Concurrent use
 

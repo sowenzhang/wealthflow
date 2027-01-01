@@ -7,7 +7,7 @@ const axe = async (page: import('@playwright/test').Page) =>
 for (const width of [320, 1280]) {
   test(`Activity log excludes the tested amount and passes accessibility checks at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto('/');
+    await page.goto('/app/');
     const rows = page.getByRole('list', { name: / entries$/ }).getByRole('listitem');
     await page.getByLabel('Amount (USD)').fill('42.75');
     await page.getByLabel('Description (optional)').fill('Synthetic cafe');

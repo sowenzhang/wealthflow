@@ -1,7 +1,14 @@
 # Wealthflow • Copilot handoff
 Design brief for the 2027 release | 31 December 2026
 
-## Install the brief
+## Current product and routes
+
+Wealthflow is a static website plus an installable PWA, not a native application target.
+`/` is the indexable public landing page; `/privacy/` is public privacy and recovery guidance;
+`/app/` is the noindex application and PWA entry. The app is usable in a browser without installation.
+Native packaging references in historical documents are not current scope or release gates.
+
+## Historical: install the brief
 
 Extract the archive at the repository root. All files land under docs/wealthflow-v2/. Review the included patch on a clean working branch. From the root run:
 
@@ -12,7 +19,7 @@ If the check fails, skip the second command. Compare the changed hunks with the 
 
 ## Paste into a fresh Copilot session after applying the patch
 
-> Work in this repository. Read AGENTS.md, .github/copilot-instructions.md and docs/wealthflow-v2/00-START-HERE.md through 06-TESTS.md in numeric order. Inspect the existing React shell, plan schema, repository, backup paths including native file handling, offline update guards and tests. Use preview.html as a visual reference. Implement milestone B1 in 05-DELIVERY.md only, end to end. Preserve existing Planning behavior and financial math. Start with a short plan and baseline checks, then write failing tests, implement and verify. Keep real household data out of fixtures, logs and commits. Use the existing toolchain. Do not deploy, push, reset data, or introduce a backend. Report files changed, commands and actual results, any unverified behavior, and the next milestone. If the current branch differs from the handoff, preserve newer work and explain material differences.
+> Work in this repository. Read AGENTS.md, .github/copilot-instructions.md and docs/wealthflow-v2/00-START-HERE.md through 06-TESTS.md in numeric order. Inspect the existing React shell, plan schema, repository, browser backup paths, offline update guards and tests. Use preview.html as a visual reference. Implement milestone B1 in 05-DELIVERY.md only, end to end. Preserve existing Planning behavior and financial math. Start with a short plan and baseline checks, then write failing tests, implement and verify. Keep real household data out of fixtures, logs and commits. Use the existing toolchain. Do not deploy, push, reset data, or introduce a backend. Report files changed, commands and actual results, any unverified behavior, and the next milestone. If the current branch differs from the handoff, preserve newer work and explain material differences.
 
 For later sessions replace B1 with the next milestone. The old Slice 0 is historical. No public rollout is implied.
 

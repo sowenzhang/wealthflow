@@ -29,7 +29,7 @@ function activate(worker: ServiceWorker): Promise<void> {
 
 export function OfflineSupport(props: { busy: boolean; hasUnsavedWork: boolean; enabled?: boolean }) {
   if (isTauri()) return <section className="offline-support" aria-labelledby="offline-title">
-    <h2 id="offline-title">Offline & installation</h2>
+    <h2 id="offline-title" tabIndex={-1}>Offline & installation</h2>
     <p className="offline-state">{import.meta.env.DEV
       ? 'Native development session. The Vite server must stay running; install a packaged build for offline use.'
       : 'Installed Wealthflow app. App assets are bundled for offline use.'}</p>
@@ -181,7 +181,7 @@ function WebOfflineSupport({ busy, hasUnsavedWork, enabled = import.meta.env.PRO
   }
 
   return <section className="offline-support" aria-labelledby="offline-title" aria-busy={working}>
-    <h2 id="offline-title">Offline & installation</h2>
+    <h2 id="offline-title" tabIndex={-1}>Offline & installation</h2>
     <p className="offline-state" aria-live={enabled ? 'polite' : undefined}>
       {status === 'development' ? 'Offline installation is enabled in the production build, not the development server.' :
         status === 'unsupported' ? 'Offline installation requires HTTPS or localhost and service-worker support. File URLs are not supported.' :

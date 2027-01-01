@@ -4,7 +4,7 @@ import { syntheticPlan } from '../fixtures';
 
 test('projection uses the viewport, leads with a chart, and has no nested vertical scrolling', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1600, height: 900 });
-  await page.goto('/');
+  await page.goto('/app/');
   await page.getByRole('button', { name: 'Savings Plan', exact: true }).click();
   await page.getByRole('button', { name: 'Backup & settings' }).click();
   await page.getByLabel('Import plan JSON').setInputFiles({
@@ -52,7 +52,7 @@ test('projection uses the viewport, leads with a chart, and has no nested vertic
 
 test('phone task tabs stay at the bottom, retain drafts and do not append the full forecast', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/');
+  await page.goto('/app/');
   await page.getByRole('button', { name: 'Savings Plan', exact: true }).click();
   await page.getByRole('button', { name: 'Backup & settings' }).click();
   await page.getByLabel('Import plan JSON').setInputFiles({

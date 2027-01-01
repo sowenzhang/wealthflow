@@ -114,28 +114,19 @@ Opening a scenario from Projection focuses the existing disclosure and preserves
 unapplied work. A labelled sample control exposes exact dates, opening/closing
 phase, contribution basis and value from the existing ledger-reconciled samples.
 
-## S. Native desktop and Android packaging (post-MVP)
+## S. Public website and installable PWA
 
-**Given** a Tauri desktop/Android installation, **then** bundled assets open
-without an initial hosted visit or browser service worker. Local forecasts,
-settings and saved plans survive offline reopening. Native settings explain
-installer/store-managed updates rather than offering PWA installation/update
-buttons. The separate production PWA keeps its existing offline contracts.
+**Given** a clean visit, **then** `/` is an indexable landing page, `/privacy/`
+is public guidance, and `/app/` is the noindex application with a scoped worker.
+The app works without installation, and installation remains optional.
 
-**Given** native backup export/import, **then** use a system-selected file,
-including Android document-provider URIs and JSON MIME filtering. Export
-cancellation writes nothing; a write/read failure is visible. Oversized or
-invalid imports leave saved data intact; valid input still requires the
-existing replacement preview/confirmation. Picker cancellation preserves the
-baseline, and confirmation cancellation restores focus to the import action.
-Browser/native/debug installations share no implicit data; use backups to move
-plans. No broad filesystem, bank, analytics or cloud capability is introduced.
+**Given** a successful online visit and offline readiness, **then** reopening
+`/app/` offline retains local records and permits editing and backup round trips.
+Browser profiles have separate data; explicit JSON backup/import moves records.
 
-**Release gate:** produce Windows installers and an Android test APK, then
-exercise native offline reopening, file round trips, keyboard/safe-area behavior
-and navigation on target devices. Automated browser widths and mocked native
-APIs are not physical-device certification. Signing and store submission require
-separate owner-controlled credentials and review.
+**Release gate:** verify the static HTTPS host, manifest, worker, assets and
+physical browser/device installation and offline behavior. Automated browser
+widths do not replace physical-device certification.
 
 ## T. First-run guidance
 

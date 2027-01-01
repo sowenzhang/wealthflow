@@ -8,8 +8,10 @@ review views, B3 adds a Monthly Forecast and B4 adds a Wealth Flow workspace. La
 milestones are not presented as shipped features. Existing Planning calculations
 and their regression tests remain in scope for compatibility.
 
-The app runs as a browser PWA and retains its existing Tauri desktop/Android
-targets. It has no bank links, backend, analytics or required market feeds.
+The product is a static website plus an installable, offline-capable PWA.
+It has no bank links, backend, analytics or required market feeds. Native
+packaging is not a supported target or release requirement. The website routes
+are `/` (landing), `/privacy/` (privacy and recovery), and `/app/` (noindex application).
 
 ## Read first
 
@@ -28,7 +30,7 @@ npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite. Use `npm test`, `npm run lint`, and `npm run build` for checks; `npm run preview` serves the production build locally.
+Open the local URL printed by Vite. The public page is at `/`, privacy guidance at `/privacy/`, and the web app at `/app/`. Use `npm test`, `npm run lint`, and `npm run build` for checks. `npm run preview` serves the production build locally at `http://127.0.0.1:4173/`.
 
 For production offline use:
 
@@ -37,7 +39,7 @@ npm run build
 npm run preview
 ```
 
-Visit once online on localhost or a hosted HTTPS origin. Under **Backup & settings → Offline & installation**, wait for **Offline reopening ready**. You can then reload, edit, calculate and export/import with the network disconnected. Use **Install Wealthflow** when offered, or your browser's Install app / Add to Home Screen menu. Install UI varies by browser; `file://` and insecure remote HTTP origins are not supported. Development mode deliberately does not install a worker.
+Visit `/app/` once online on localhost or a hosted HTTPS origin. Under **Backup & settings → Offline & installation**, wait for **Offline reopening ready**. You can then reload, edit, calculate and export/import with the network disconnected. Use **Install Wealthflow** when offered, or your browser's Install app / Add to Home Screen menu. Install UI varies by browser; `file://` and insecure remote HTTP origins are not supported. Development mode deliberately does not install a worker.
 
 For reproducible production-browser checks:
 
@@ -47,6 +49,12 @@ npm run test:smoke
 ```
 
 Smoke tests build the production app, then verify offline reload/save/backup, multi-tab conflicts, confirmed updates, install metadata/icons and automated WCAG checks at desktop/mobile sizes. `npm run generate:icons` regenerates the original brand's local PNG/icon files.
+
+## Deploy to a VPS
+
+Run `npm ci` and `npm run build`. Upload the **entire `dist/` directory** to the web root of `wealthflow.minibreaks.io`; do not upload only `dist/app/`. The output is static: no Node process or backend is required on the VPS. Configure the virtual host's document root to that directory (for example `/var/www/wealthflow`) and use a normal static-file handler, not a catch-all proxy to the Vite server. Keep `/` and `/privacy/` as directory indexes, serve `/app/` as its own directory, and return 404 for missing files instead of serving `index.html` for every URL. Serve `/app/manifest.webmanifest` as `application/manifest+json` and `/app/sw.js` as `application/javascript`; revalidate HTML, the worker and the manifest. Keep HTTPS enabled. See [hosting guidance](docs/wealthflow-v2/07-HOSTING.md) for migration and release checks.
+
+Expected output: `dist/index.html` (landing), `dist/privacy/index.html`, `dist/app/index.html` (application), and `dist/app/sw.js` (scoped worker).
 
 ## Backup and restore
 
@@ -69,11 +77,10 @@ devices remains a release concern; verify a backup in a separate profile.
 
 Backups are plain, unencrypted JSON with private household records. Keep a
 separate protected copy and verify it before relying on it. Ledger and Savings Plan
-data remain local to this browser profile or native app profile; they do not
-sync across devices or installations. Savings Plan settings and plan-only JSON
+data remain local to this browser profile; they do not sync across devices or
+browser installations. Savings Plan settings and plan-only JSON
 backup controls are under **Savings Plan settings & backups** on the same page.
-Settings shows the last confirmed native file save and the last browser download
-request separately. Browsers cannot confirm a download was saved; check the file
+Settings shows the last browser download request. Browsers cannot confirm a download was saved; check the file
 and test restoring it in a separate profile. These timestamps are device-local.
 
 ## Activity log
@@ -136,84 +143,11 @@ saved data. Future migrations must be explicit, tested and non-destructive.
 
 ## Intended launch approach
 
-Wealthflow now shares one React/TypeScript app and deterministic engine across
-the offline PWA and a **Tauri 2 desktop/Android app**. Native installers bundle
-the UI, so they need no hosted website or online first launch. No application
-server, bank connections, analytics or market feed is introduced.
-
-### Windows app
-
-Install Rust, Microsoft C++ Build Tools (Desktop development with C++), and
-WebView2 as described in the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
-
-```powershell
-npm ci
-npm run app:dev
-npm run app:build
-```
-
-Windows outputs are under `src-tauri\target\release\bundle\nsis` (setup EXE)
-and `src-tauri\target\release\bundle\msi`. These initial installers are not
-publisher-signed; public distribution needs signing and release review.
-Other desktop operating systems need their own platform tools/builds.
-
-### Android app
-
-The Android Studio project is included at `src-tauri\gen\android`. Install
-Android Studio, JDK 21, Android SDK command-line tools, the SDK platform
-specified by its `compileSdk`, build tools, and a side-by-side NDK. Set paths
-in your current PowerShell session (substitute your actual install paths):
-
-```powershell
-$env:JAVA_HOME = 'C:\Program Files\Eclipse Adoptium\jdk-21.0.9.10-hotspot'
-$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
-$env:NDK_HOME = "$env:ANDROID_HOME\ndk\29.0.14206865"
-rustup target add aarch64-linux-android x86_64-linux-android
-npm run android:build:debug
-```
-
-The ARM64 debug APK is under
-`src-tauri\gen\android\app\build\outputs\apk\universal\debug`.
-It can be sideloaded for testing, not submitted as a store release.
-For a connected phone/emulator, use `npm run android:dev`. If regenerating
-the native project, use `npm run android:init`; review generated changes
-before overwriting platform customizations. For an x86-64 emulator build:
-
-```powershell
-node .\node_modules\@tauri-apps\cli\tauri.js android build --debug --target x86_64
-```
-
-`npm run android:build` builds release ARM64 APK/AAB artifacts. Before
-distributing them, configure a private signing key and follow
-[Tauri's Google Play guide](https://v2.tauri.app/distribute/google-play/).
-Keep keystores/passwords out of Git. The application ID is
-`io.github.sowenzhang.wealthflow`; debug installs use a `.debug` suffix.
-Confirm the permanent ID, store policies, privacy disclosures, target SDK,
-versioning, and real-device behavior before first publication. No store
-submission or signing credentials are configured by this slice.
-
-### Local data and backups across installations
-
-Native builds retain the validated IndexedDB repository in the app's local
-WebView profile; they do not share storage with a browser PWA, a different
-device, or the debug installation. Export/import JSON to move a plan.
-Native backup actions use system file pickers and access only selected files,
-including Android document-provider URIs. Restore still requires the existing
-preview and explicit replacement confirmation. Backups/local storage are not
-encrypted by Wealthflow; uninstall, app-data cleanup, or device loss can erase
-the plan.
-
-Android OS cloud backup and automatic device transfer of app storage are
-disabled; explicit JSON export/import remains the portability mechanism.
-
-Native builds do not register service workers or offer browser install/update
-buttons. Updates arrive through the installer/store; save drafts and export
-first. `npm run build` still generates the PWA for HTTPS/localhost delivery.
-The native brand icons can be regenerated with:
-
-```powershell
-node .\node_modules\@tauri-apps\cli\tauri.js icon .\public\pwa-512x512.png
-```
+The website and installable PWA share a single static deployment. No separate
+app package, store submission, backend, bank connection or market feed is
+required. Installation is optional; a browser can use `/app/` directly.
+Browser profiles and different origins do not share data. Use explicit JSON
+export/import to move records between them.
 
 ## Critical accounting reminder
 
@@ -241,7 +175,7 @@ implemented. Automated
 browser/accessibility checks do not replace device-specific installation or
 assistive-technology testing.
 
-## GitHub Copilot CLI — native entry points
+## GitHub Copilot CLI — repository entry points
 
 - `AGENTS.md`: root behavioral contract loaded by Copilot CLI.
 - `.github/copilot-instructions.md`: repository-wide rules.

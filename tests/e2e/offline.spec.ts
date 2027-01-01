@@ -13,13 +13,13 @@ test('isolated browser profiles do not share ledger data or send entry details i
     const page = await first.newPage();
     const requests: string[] = [];
     page.on('request', (request) => requests.push(`${request.method()} ${request.url()} ${request.postData() ?? ''}`));
-    await page.goto('http://127.0.0.1:4285/');
+    await page.goto('http://127.0.0.1:4285/app/');
     await page.getByLabel('Amount (USD)').fill('27.31');
     await page.getByLabel('Description (optional)').fill('Synthetic private entry');
     await page.getByRole('button', { name: 'Save entry' }).click();
     await expect(page.getByText('Synthetic private entry')).toBeVisible();
     const other = await second.newPage();
-    await other.goto('http://127.0.0.1:4285/');
+    await other.goto('http://127.0.0.1:4285/app/');
     await expect(other.getByText('Synthetic private entry')).toHaveCount(0);
     expect(requests.some((request) => /Synthetic private entry|27\.31/.test(request))).toBe(false);
   } finally {
@@ -65,7 +65,7 @@ test('imports and exports a browser backup larger than the former 5 MiB limit', 
   });
   const minimum = (large ? 100 : 5) * 1024 * 1024;
   expect(Buffer.byteLength(text)).toBeGreaterThan(minimum);
-  await page.goto('/');
+  await page.goto('/app/');
   await page.getByRole('button', { name: 'Backup & settings' }).click();
   const file = testInfo.outputPath('synthetic-large.json');
   await writeFile(file, text);
@@ -88,9 +88,9 @@ test('imports and exports a browser backup larger than the former 5 MiB limit', 
 test('offline reload, local saves and backup round trip keep financial data on-device', async ({ page, context }) => {
   const requests: string[] = [];
   page.on('request', (request) => requests.push(request.url()));
-  await page.goto('/');
+  await page.goto('/app/');
   await page.getByRole('button', { name: 'Savings Plan', exact: true }).click();
-  const manifestResponse = await page.request.get('manifest.webmanifest');
+  const manifestResponse = await page.request.get('/app/manifest.webmanifest');
   expect(manifestResponse.ok()).toBe(true);
   const manifest = await manifestResponse.json();
   expect(manifest.display).toBe('standalone');
@@ -99,7 +99,7 @@ test('offline reload, local saves and backup round trip keep financial data on-d
   for (const size of [192, 512]) {
     const icon = manifest.icons.find((entry: { sizes: string }) => entry.sizes === `${size}x${size}`);
     expect(icon).toBeTruthy();
-    const response = await page.request.get(icon.src);
+    const response = await page.request.get(`/app/${icon.src}`);
     expect(response.ok()).toBe(true);
     const png = await response.body();
     expect(png.readUInt32BE(16)).toBe(size);
@@ -167,12 +167,12 @@ test('offline reload, local saves and backup round trip keep financial data on-d
 });
 
 test('a stale second tab cannot overwrite a newer saved plan', async ({ page, context }) => {
-  await page.goto('/');
+  await page.goto('/app/');
   await page.getByRole('button', { name: 'Savings Plan', exact: true }).click();
   await page.getByRole('button', { name: 'Backup & settings' }).click();
   await page.getByText('Plan details & confidence settings').click();
   const second = await context.newPage();
-  await second.goto('/');
+  await second.goto('/app/');
   await second.getByRole('button', { name: 'Savings Plan', exact: true }).click();
   await second.getByRole('button', { name: 'Backup & settings' }).click();
   await second.getByText('Plan details & confidence settings').click();
@@ -190,10 +190,10 @@ test('a stale second tab cannot overwrite a newer saved plan', async ({ page, co
 });
 
 test('app updates wait for confirmation and do not reload another tab with a draft', async ({ page, context }) => {
-  const workerPath = join(process.cwd(), 'dist', 'sw.js');
+  const workerPath = join(process.cwd(), 'dist', 'app', 'sw.js');
   const original = await readFile(workerPath, 'utf8');
   try {
-    await page.goto('/');
+    await page.goto('/app/');
     await page.getByRole('button', { name: 'Savings Plan', exact: true }).click();
     await page.getByRole('button', { name: 'Backup & settings' }).click();
     await expect(page.getByText(/Offline reopening ready in this browser/)).toBeVisible();
@@ -206,7 +206,7 @@ test('app updates wait for confirmation and do not reload another tab with a dra
     await page.getByRole('button', { name: 'Check for app update' }).click();
     await expect(page.getByRole('button', { name: 'Review app update' })).toBeDisabled();
     const second = await context.newPage();
-    await second.goto('/');
+    await second.goto('/app/');
     await second.getByRole('button', { name: 'Savings Plan', exact: true }).click();
     await second.getByRole('button', { name: 'Backup & settings' }).click();
     await expect(second.getByRole('button', { name: 'Review app update' })).toBeEnabled();
@@ -220,7 +220,7 @@ test('app updates wait for confirmation and do not reload another tab with a dra
 });
 
 test('critical desktop and mobile workspace controls meet automated accessibility checks', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/app/');
   await page.getByRole('button', { name: 'Savings Plan', exact: true }).click();
   await page.getByRole('button', { name: 'Backup & settings' }).click();
   const text = serializeBackup(syntheticPlan(), '2028-02-01T00:00:00.000Z');

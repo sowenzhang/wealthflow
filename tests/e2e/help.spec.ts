@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 for (const width of [1280, 360]) {
   test(`help is accessible and preserves task drafts at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
-    await page.goto('/');
+    await page.goto('/app/');
     await page.getByRole('button', { name: 'Savings Plan', exact: true }).click();
     await page.getByRole('button', { name: 'Skip guide' }).click();
     await page.getByRole('button', { name: 'Add account', exact: true }).click();

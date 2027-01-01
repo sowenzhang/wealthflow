@@ -60,34 +60,18 @@ Backup export/import is implemented in Slice 0 by owner request. Slice 5 must ha
 
 **Implemented:** production-only app-shell precache, valid install manifest/local icons, offline-ready/install/update feedback, explicit draft-safe single-tab update activation, optional persistent-storage request, typed-confirmation atomic reset, and compare-and-save protection against stale tabs. Known schema-1 backups are explicitly validated; incompatible/future data is refused, not migrated or erased.
 
-Production Playwright smoke tests cover offline reload/edit/forecast/export/import, static-only caches/no external financial requests, multi-tab conflicts, update confirmation with another tab's retained draft, manifest/icon sizes, and automated mobile/desktop WCAG checks. No backend/native wrapper/market feed was introduced. Device-specific installation and assistive-technology testing remain ongoing validation, not a promise of universal support.
+Production Playwright smoke tests cover offline reload/edit/forecast/export/import, static-only caches/no external financial requests, multi-tab conflicts, update confirmation with another tab's retained draft, manifest/icon sizes, and automated mobile/desktop WCAG checks. No backend or market feed was introduced. Device-specific installation and assistive-technology testing remain ongoing validation, not a promise of universal support.
 
 ## Not part of these slices
 
-Mobile store submission, market APIs, notifications, multi-device sync, brokerage connections, AI assistant, dividend/tax modeling, monetization. Desktop/Android packaging is now the owner-approved post-MVP extension below; it does not broaden the financial product.
+Mobile store submission, market APIs, notifications, multi-device sync, brokerage connections, AI assistant, dividend/tax modeling, monetization, and native packaging.
 
-## Post-MVP Slice 6 — Native desktop and Android foundation
+## Current Slice 6 — Public website and installable PWA
 
-Owner requested downloadable/store-ready direction and Android support, and
-selected Tauri 2 for desktop/Android while retaining the PWA. Add the thin native
-wrapper, branded icons, build scripts, bundled offline assets, platform-aware
-offline feedback, and native backup file pickers. Reuse the existing local
-repository/forecast engine; do not add a backend, sync or new financial features.
-
-**Acceptance:** S, with prior L/R preserved. Produce Windows installers and an
-Android test APK; native file handling retains size validation and explicit
-replacement safeguards. Keep signing secrets out of source control. Physical
-device/accessibility certification, release signing, store metadata/privacy
-forms and submission remain separate release work, not claims of this slice.
-
-**Implemented:** native desktop/Android wrapper and icons, restricted file
-pickers, bundled offline feedback, Android OS-backup exclusions, and native
-system-bar/keyboard clearance. Windows MSI/NSIS installers and a debug APK/AAB
-with ARM64/x86-64 support were built. Native Windows offline reopening and
-Android emulator file export/import/confirmed restore, offline saved-input
-reopening, and actual keyboard/tab clearance were exercised. Ten mocked native
-boundary regressions supplement the existing PWA smoke checks; emulator results
-are not physical-device, store or accessibility certification.
+Publish the static website at `/`, privacy and recovery guidance at `/privacy/`,
+and the existing noindex application at `/app/`. Installation is optional.
+Use S with prior L/R preserved. Live HTTPS and physical browser/device
+installation and offline certification remain separate release work.
 
 ## Completion checklist each slice
 

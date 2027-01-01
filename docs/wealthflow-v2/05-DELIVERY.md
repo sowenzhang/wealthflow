@@ -1,6 +1,6 @@
 # Delivery plan
 
-Each milestone is a reviewable change. Maintain the existing Planning regression suite, offline behavior and native compatibility. Update README, relevant help, decision log and tests with each change. Keep sample data outside production.
+Each milestone is a reviewable change. Maintain the existing Planning regression suite and offline PWA behavior. Update README, relevant help, decision log and tests with each change. Keep sample data outside production. The public beta is a static website plus an installable PWA, not a native application target.
 
 | Milestone | Deliver | Exit evidence |
 |---|---|---|
@@ -14,7 +14,7 @@ Each milestone is a reviewable change. Maintain the existing Planning regression
 
 1. Capture baseline checks and the existing planner behavior. Inspect src/main.tsx, src/App.tsx, src/features/SetupGuide.tsx, src/features/OfflineSupport.tsx, src/storage, src/platform and current tests. Preserve existing repository conventions.
 2. Write failing domain, migration and round-trip tests. Add pure ledger validation, totals, storage and backup support. Use the smallest change compatible with safe transactions.
-3. Extract the shell. Reuse the current React root. Keep shared settings reachable without any plan. Extend update guards to cover ledger drafts. Replace green styling across both workspaces. Review public/icon.svg before regenerating assets via npm run generate:icons. Inspect manifest and native assets independently.
+3. Extract the shell. Reuse the current React root. Keep shared settings reachable without any plan. Extend update guards to cover ledger drafts. Replace green styling across both workspaces. Review public/icon.svg before regenerating assets via npm run generate:icons. Inspect manifest and web install assets independently.
 4. Build the capture row, ledger and feedback states. Keep advanced analytics out of B1. The preview demonstrates a later direction as well.
 5. Run checks in 06-TESTS.md. Report exact results, migration risks, desktop/mobile screenshots with synthetic data, and remaining gaps.
 
