@@ -4,7 +4,7 @@ Wealthflow is a local-first household bookkeeping and planning app. The current
 product direction and milestone order live in
 [docs/wealthflow-v2](docs/wealthflow-v2/00-START-HERE.md). B1 adds an account-free
 Bookkeeping workspace alongside the existing Planning workspace, B2 adds its
-review views and B3 adds a monthly Outlook. Flow and later
+review views, B3 adds a monthly Outlook and B4 adds a Flow workspace. Later
 milestones are not presented as shipped features. Existing Planning calculations
 and their regression tests remain in scope for compatibility.
 
@@ -67,6 +67,21 @@ separate protected copy and verify it before relying on it. Ledger and Planning
 data remain local to this browser profile or native app profile; they do not
 sync across devices or installations. Planning settings and plan-only JSON
 backup controls are under **Planning settings & backups** on the same page.
+
+## Activity log
+
+Wealthflow keeps a private, device-only activity log to help troubleshoot:
+actions such as adding, editing or deleting an entry, saving the plan or
+restoring a backup, plus every refused or failed action with its reason and,
+for unexpected errors, a technical trace. It never records amounts, names,
+notes or record dates; an amount involved in a failure is logged only as
+positive, negative, zero or not a number, and names you typed are replaced by
+`[name]`. Days roll over at local midnight and are kept for 3 days by default
+(Off, 1, 2 or 3 days at most, and no more than 5,000 events). Under **Backup & settings →
+Activity log** choose how long to keep it or open **View activity log** to
+filter problems, download a `.log` file (JSON Lines) to share yourself, or
+clear it. The log is stored separately from your records, is not included in
+backups and is never uploaded.
 
 ## Use the Plan workspace
 
@@ -205,9 +220,15 @@ permanent tag delete in Backup & settings. B3 adds Outlook: recurring expected
 income and bills, record/match/skip/unlink per occurrence, month confirmations and
 a remaining-spending or monthly-target allowance. A month is labelled a projection
 only when income, bills and the allowance are all confirmed; otherwise it is a
-partial estimate. It is never a bank balance. Continue with the next milestone in
-`docs/wealthflow-v2/05-DELIVERY.md`; do not treat future Flow or forecast
-features in that brief as implemented. Automated
+partial estimate. It is never a bank balance. B4 adds Flow, a third workspace:
+a recorded sources → uses diagram for a month with an equivalent drill-down table
+(refunds netted, transfers excluded, a remainder or unfunded difference so both
+sides reconcile to the cent), a planned flow from the saved plan that counts only
+new saving from spendable money, projected destination balances, and an optional
+essential-reserve estimate that is copied to Planning only after review, with undo.
+Actual net worth is not shown. Continue with the next milestone in
+`docs/wealthflow-v2/05-DELIVERY.md`; do not treat later features in that brief as
+implemented. Automated
 browser/accessibility checks do not replace device-specific installation or
 assistive-technology testing.
 

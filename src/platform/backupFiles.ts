@@ -6,19 +6,25 @@ function backupFilters() {
 }
 
 export async function exportBackupFile(text: string, filename: string): Promise<'saved' | 'download' | 'cancelled'> {
+  return exportTextFile(text, filename, { title: 'Export Wealthflow backup', mime: 'application/json', filters: backupFilters() });
+}
+
+export async function exportTextFile(text: string, filename: string, options: {
+  title: string; mime: string; filters: { name: string; extensions: string[] }[];
+}): Promise<'saved' | 'download' | 'cancelled'> {
   if (isTauri()) {
     const { save } = await import('@tauri-apps/plugin-dialog');
     const { writeTextFile } = await import('@tauri-apps/plugin-fs');
     const path = await save({
-      title: 'Export Wealthflow backup',
+      title: options.title,
       defaultPath: filename,
-      filters: backupFilters(),
+      filters: options.filters,
     });
     if (!path) return 'cancelled';
     await writeTextFile(path, text);
     return 'saved';
   }
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const url = URL.createObjectURL(new Blob([text], { type: options.mime }));
   try {
     const link = document.createElement('a');
     link.href = url;

@@ -22,7 +22,7 @@ export function Help({ onReturn, returnLabel = 'Back to your workspace' }: { onR
       <ul>
         <li><strong>Bookkeeping:</strong> see monthly income, expenses after refunds and recorded net. Transfers do not change these totals.</li>
         <li><strong>Planning:</strong> compare your scheduled contributions with a target you choose and see projected balances.</li>
-        <li><strong>Flow:</strong> a later workspace will reconcile recorded and planned activity when its numbers are ready.</li>
+        <li><strong>Flow:</strong> see where a month’s recorded money went, and where the saved plan would send it. Both sides always add up to the same total.</li>
       </ul>
     </section>
     <section aria-labelledby="help-boundaries">
@@ -54,6 +54,10 @@ export function Help({ onReturn, returnLabel = 'Back to your workspace' }: { onR
           come (or a monthly target). Record the actual amount, match an entry you already recorded, or skip a month; a recorded or matched
           item stops counting as expected. Tick both confirmations and enter spending to see a full projection; until then it is a
           partial estimate. The projection is a spending estimate, not a bank balance.</li>
+        <li><strong>See the flow.</strong> Flow draws a month’s income and net refunds on the left and category spending on the right.
+          A remainder or an unfunded difference balances the two sides; transfers are left out. Select any row to see the entries behind it
+          or open them in the ledger. Planned shows the saved plan’s month: only spendable money newly moved to savings counts as new saving.
+          You can also estimate an essential reserve from months you choose; it is copied to Planning only after you review it, and can be undone.</li>
         <li><strong>Use Planning separately.</strong> Add the accounts and schedules needed for
           your projection. Bookkeeping does not require an account or a valid forecast.</li>
         <li><strong>Add Income.</strong> Enter your usual take-home pay and paydays. Use
@@ -97,6 +101,11 @@ export function Help({ onReturn, returnLabel = 'Back to your workspace' }: { onR
         confirmation; it does not merge. Browser profiles and native installations do not sync.
         Clearing browser or app data, uninstalling, or losing a device can remove your records. Local storage and backup files are
         not encrypted by Wealthflow; keep backups private.</p>
+      <p>To help troubleshoot, Wealthflow keeps a private activity log on this device: what you did
+        (for example added or deleted an entry) and what went wrong, with the reason. It holds no
+        amounts, names or notes; an amount in an error shows only whether it was positive or negative.
+        It is kept for 3 days by default, is not included in backups and is never sent anywhere. Change
+        how long it is kept, view it, download it or turn it off under Backup &amp; settings → Activity log.</p>
     </section>
     <button type="button" className="secondary" onClick={onReturn}>{returnLabel}</button>
   </article>;

@@ -16,6 +16,22 @@ import { MAX_BACKUP_BYTES, parseBackup, restoreBackup, serializeBackup } from '.
 import { StorageError, type PlanRepository } from './storage/repository';
 import { isTauri } from '@tauri-apps/api/core';
 import { exportBackupFile, selectNativeBackup } from './platform/backupFiles';
+import { useActivityLog } from './features/activity/activityContext';
+
+const PLAN_SECTIONS = ['displayName', 'accounts', 'incomeSchedules', 'transferSchedules', 'purchaseSchedules', 'paycheckActuals', 'assetReferences', 'settings'] as const;
+
+/** Which parts of the plan changed, by section name only. */
+function changedSections(before: Plan | undefined, after: Plan) {
+  const changed = PLAN_SECTIONS.filter((key) => JSON.stringify(before?.[key]) !== JSON.stringify(after[key]));
+  return changed.length ? changed.join(', ') : 'none';
+}
+
+/** Names the user typed in the plan, so they never appear in a logged message. */
+function planTerms(plan: Plan) {
+  return [plan.displayName, ...plan.accounts.map((account) => account.name),
+    ...[...plan.incomeSchedules, ...plan.transferSchedules, ...plan.purchaseSchedules].flatMap((schedule) => schedule.label ? [schedule.label] : []),
+    ...plan.assetReferences.flatMap((asset) => [asset.name, asset.identifier])];
+}
 
 type Section = 'accounts' | 'income' | 'transfers' | 'purchases';
 type WorkspaceTab = 'projection' | Section;
@@ -72,6 +88,7 @@ export function PlanningWorkspace({
   const restoreFileFocus = useRef(false);
   const previewHeading = useRef<HTMLHeadingElement>(null);
   const tabs = useRef<Partial<Record<WorkspaceTab, HTMLButtonElement>>>({});
+  const activity = useActivityLog();
   const markDraft = useCallback((key: string, active: boolean) => {
     setDrafts((current) => Boolean(current[key]) === active ? current : { ...current, [key]: active });
   }, []);
@@ -87,23 +104,27 @@ export function PlanningWorkspace({
   useEffect(() => {
     let cancelled = false;
     async function load() {
+      let stage = 'read';
       try {
         const saved = await repository.load();
         const next = saved ?? initialPlan;
         if (cancelled) return;
+        stage = 'first save of an empty plan';
         if (!saved) await repository.save(next);
         if (!cancelled) {
           setPlan(next);
           setActiveTab(initialTab(next));
         }
       } catch (cause) {
+        activity.failure('plan.load', cause, { stage });
         if (!cancelled) setError(cause instanceof StorageError ? cause.message :
           'Could not open local storage. Existing data has not been deliberately erased. Check browser storage permissions, reload, or restore a valid backup.');
       } finally { if (!cancelled) setLoading(false); }
     }
     void load();
     return () => { cancelled = true; };
-  }, [repository, initialPlan]);
+  }, [repository, initialPlan, activity]);
+  useEffect(() => { if (plan) activity.setPrivateTerms('plan', planTerms(plan)); }, [activity, plan]);
 
   useEffect(() => { if (pending) previewHeading.current?.focus(); }, [pending]);
   useEffect(() => {
@@ -139,6 +160,7 @@ export function PlanningWorkspace({
   }, [hasUnsavedWork, busy]);
 
   function selectTab(tab: WorkspaceTab) {
+    if (tab !== activeTab) activity.action('navigate.planning-tab', { to: tab });
     setActiveTab(tab);
     if (window.innerWidth <= 760) window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
   }
@@ -148,9 +170,19 @@ export function PlanningWorkspace({
   }
 
   async function savePlan(next: Plan, message: string) {
-    if (saving.current) throw new PlanInputError('A save is already in progress. Wait for it to finish.');
+    const sections = changedSections(plan, next);
+    if (saving.current) {
+      const refusal = new PlanInputError('A save is already in progress. Wait for it to finish.');
+      activity.failure('plan.save', refusal, { sections });
+      throw refusal;
+    }
     const result = planSchema.safeParse(next);
-    if (!result.success) throw new PlanInputError(result.error.issues[0].message);
+    if (!result.success) {
+      const issue = result.error.issues[0];
+      const failure = new PlanInputError(issue.message);
+      activity.failure('plan.save', failure, { sections, field: issue.path.filter((part) => typeof part === 'string').join('.') || 'plan' });
+      throw failure;
+    }
     saving.current = true;
     setBusy(true);
     setStatus('');
@@ -160,6 +192,10 @@ export function PlanningWorkspace({
       setPlan(result.data);
       setPending(undefined);
       setStatus(message);
+      activity.action('plan.save', { sections });
+    } catch (cause) {
+      activity.failure('plan.save', cause, { sections });
+      throw cause;
     } finally { saving.current = false; setBusy(false); }
   }
 
@@ -188,10 +224,12 @@ export function PlanningWorkspace({
     try {
       const text = serializeBackup(plan, new Date().toISOString());
       const result = await exportBackupFile(text, `wealthflow-${plan.asOfDate}.json`);
+      activity.action('plan.export', { result });
       setStatus(result === 'saved' ? 'Backup saved to your selected file. Keep it private.' :
         result === 'cancelled' ? 'Export cancelled. Your saved plan has not changed.' :
           'Backup download requested. Check your downloads and keep the file private.');
-    } catch {
+    } catch (cause) {
+      activity.failure('plan.export', cause);
       setError('Could not export this plan. Check file access and that the plan is valid and smaller than 5 MB. Your saved plan has not changed.');
     } finally { setBusy(false); }
   }
@@ -206,7 +244,9 @@ export function PlanningWorkspace({
         return;
       }
       setPending({ text, plan: parseBackup(text) });
-    } catch {
+      activity.action('plan.inspect');
+    } catch (cause) {
+      activity.failure('plan.inspect', cause);
       setError('Could not read this backup. Choose a valid Wealthflow JSON file smaller than 5 MB and check file access. Your current plan has not changed.');
     } finally { setBusy(false); }
   }
@@ -221,7 +261,9 @@ export function PlanningWorkspace({
       if (file.size > MAX_BACKUP_BYTES) throw new Error('Choose a Wealthflow JSON backup smaller than 5 MB.');
       const text = await file.text();
       setPending({ text, plan: parseBackup(text) });
+      activity.action('plan.inspect');
     } catch (cause) {
+      activity.failure('plan.inspect', cause, { bytes: file.size });
       setError(cause instanceof Error && !(cause instanceof DOMException)
         ? cause.message : 'Could not read this file. Your current plan has not changed.');
     } finally { setBusy(false); if (fileInput.current) fileInput.current.value = ''; }
@@ -249,7 +291,9 @@ export function PlanningWorkspace({
       restoreFileFocus.current = true;
       setPending(undefined);
       setStatus('Backup restored and saved on this device. It replaced the previous plan.');
-    } catch {
+      activity.action('plan.restore');
+    } catch (cause) {
+      activity.failure('plan.restore', cause);
       setError('Could not restore the backup. Your last saved plan has not been replaced. Check browser storage and try again.');
     } finally { saving.current = false; setBusy(false); }
   }
@@ -275,7 +319,9 @@ export function PlanningWorkspace({
       setResetConfirming(false);
       setResetPhrase('');
       setStatus('Local plan reset to empty. Downloaded backups and offline app assets were not deleted.');
-    } catch {
+      activity.action('plan.reset');
+    } catch (cause) {
+      activity.failure('plan.reset', cause);
       setError('Could not reset local data. Saved data has not been replaced. Check browser storage permissions and retry.');
     } finally { saving.current = false; setBusy(false); }
   }

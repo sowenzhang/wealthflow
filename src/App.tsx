@@ -7,7 +7,7 @@ import {
   initialSplitParts, readActiveTrip, summarizeTransactions, tripAppliesTo, type ActiveTrip, type SplitPartInput,
 } from './domain/ledgerReview';
 import { formatCash, parseCash } from './domain/money';
-import { shiftMonth } from './domain/calendar';
+import { addDays, shiftMonth } from './domain/calendar';
 import { Help } from './features/Help';
 import { OfflineSupport } from './features/OfflineSupport';
 import { formatDay, formatMonth, formatSigned, signFor, transactionLabel } from './features/bookkeeping/format';
@@ -19,12 +19,18 @@ import { LedgerOutlook } from './features/bookkeeping/LedgerOutlook';
 import { LedgerYear } from './features/bookkeeping/LedgerYear';
 import { SplitEditor } from './features/bookkeeping/SplitEditor';
 import { PlanningWorkspace } from './PlanningWorkspace';
+import { FlowWorkspace } from './features/flow/FlowWorkspace';
 import { captureBackupRevision, MAX_BACKUP_BYTES, parseBackupDocument, readPersistedSnapshot, restoreBackupDocument, serializeBackupV2 } from './storage/backup';
 import { createLedgerRepository, type LedgerRepository } from './storage/ledgerRepository';
 import { createPlanRepository, type PlanRepository } from './storage/repository';
 import { exportBackupFile, selectNativeBackup } from './platform/backupFiles';
+import { amountSign, createActivityLog, type ActivityLog } from './storage/activityLog';
+import { ActivityLogContext } from './features/activity/activityContext';
+import { ActivityLogPage } from './features/activity/ActivityLogPage';
+import { ActivityLogSettings } from './features/activity/ActivityLogSettings';
+import { ErrorBoundary } from './features/activity/ErrorBoundary';
 
-type Workspace = 'bookkeeping' | 'planning';
+type Workspace = 'bookkeeping' | 'planning' | 'flow';
 type LedgerView = 'ledger' | 'calendar' | 'outlook' | 'year';
 type SplitUndo = { original: LedgerTransaction; added: LedgerTransaction[] };
 type BackupDocument = ReturnType<typeof parseBackupDocument>;
@@ -35,10 +41,15 @@ function localDate() {
   return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
 }
 
+/** The sign of a typed amount or sum, for failure details; the amount itself is never logged. */
+function signOf(text: string) {
+  try { return amountSign(parseAmountExpression(text)); } catch { return amountSign(text); }
+}
+
 function lastWorkspace(): Workspace {
   try {
     const saved = window.localStorage.getItem('wealthflow.last-workspace.v2');
-    return saved === 'planning' || saved === 'bookkeeping' ? saved : 'bookkeeping';
+    return saved === 'planning' || saved === 'bookkeeping' || saved === 'flow' ? saved : 'bookkeeping';
   } catch { return 'bookkeeping'; }
 }
 
@@ -48,17 +59,23 @@ export function App({
   databaseName = 'wealthflow',
   today = localDate(),
   initialWorkspace,
+  activityLog,
 }: {
   repository?: PlanRepository;
   ledgerRepository?: LedgerRepository;
   databaseName?: string;
   today?: string;
   initialWorkspace?: Workspace;
+  activityLog?: ActivityLog;
 }) {
   const [planRepository] = useState(() => repository ?? createPlanRepository(databaseName));
   const [ledgerRepository] = useState(() => providedLedgerRepository ?? createLedgerRepository(databaseName));
+  const [activity] = useState(() => activityLog ?? createActivityLog(databaseName));
+  // Flow reads and copies reserve settings through its own connection so Planning's save check still sees outside changes.
+  const [flowPlanRepository] = useState(() => repository ?? createPlanRepository(databaseName));
   const [workspace, setWorkspace] = useState<Workspace>(initialWorkspace ?? (repository ? 'planning' : lastWorkspace()));
   const [planningOpened, setPlanningOpened] = useState(workspace === 'planning');
+  const [flowOpened, setFlowOpened] = useState(workspace === 'flow');
   const [planEpoch, setPlanEpoch] = useState(0);
   const [ledgerEpoch, setLedgerEpoch] = useState(0);
   const [planHasDrafts, setPlanHasDrafts] = useState(false);
@@ -70,9 +87,9 @@ export function App({
   const [ledgerStatus, setLedgerStatus] = useState('');
   const [ledgerBusy, setLedgerBusy] = useState(false);
   const [ledgerHasDraft, setLedgerHasDraft] = useState(false);
-  const [page, setPage] = useState<'workspace' | 'settings' | 'help'>('workspace');
-  const [helpReturnPage, setHelpReturnPage] = useState<'workspace' | 'settings'>('workspace');
-  const [settingsScope, setSettingsScope] = useState<Workspace>(workspace);
+  const [page, setPage] = useState<'workspace' | 'settings' | 'help' | 'activity'>('workspace');
+  const [helpReturnPage, setHelpReturnPage] = useState<'workspace' | 'settings' | 'activity'>('workspace');
+  const [settingsScope, setSettingsScope] = useState<'bookkeeping' | 'planning'>(workspace === 'planning' ? 'planning' : 'bookkeeping');
   const [selectedMonth, setSelectedMonth] = useState(today.slice(0, 7));
   const [entryType, setEntryType] = useState<'income' | 'expense' | 'refund' | 'transfer'>('expense');
   const [entryAmount, setEntryAmount] = useState('');
@@ -93,6 +110,12 @@ export function App({
   const [pendingImport, setPendingImport] = useState<PendingImport>();
   const [fileInputKey, setFileInputKey] = useState(0);
   const [ledgerView, setLedgerView] = useState<LedgerView>('ledger');
+  // Views stay mounted after their first opening so unfinished editors survive switching away.
+  const [bookkeepingOpened, setBookkeepingOpened] = useState(workspace === 'bookkeeping');
+  const [outlookOpened, setOutlookOpened] = useState(false);
+  if (workspace === 'bookkeeping' && !bookkeepingOpened) setBookkeepingOpened(true);
+  if (ledgerView === 'outlook' && !outlookOpened) setOutlookOpened(true);
+  const [managementOpened, setManagementOpened] = useState(false);
   const [reviewFilter, setReviewFilter] = useState<ReviewFilter>(emptyReviewFilter);
   const [splitting, setSplitting] = useState<LedgerTransaction>();
   const [splitParts, setSplitParts] = useState<SplitPartInput[]>([]);
@@ -105,17 +128,24 @@ export function App({
   const helpButton = useRef<HTMLButtonElement>(null);
   const settingsButton = useRef<HTMLButtonElement>(null);
   const settingsHeading = useRef<HTMLHeadingElement>(null);
+  const activityButton = useRef<HTMLButtonElement>(null);
+  const restoreActivityFocus = useRef(false);
+  const appOpenLogged = useRef(false);
   const restoreHeading = useRef<HTMLHeadingElement>(null);
   const ledgerFileInput = useRef<HTMLInputElement>(null);
   const ledgerImportButton = useRef<HTMLButtonElement>(null);
   const restoreLedgerImportFocus = useRef(false);
   const restoreHelpFocus = useRef(false);
   const restoreSettingsFocus = useRef(false);
+  const focusEntries = useRef(false);
+  // While Flow writes to the saved plan, navigation waits so no Planning draft can start and then be remounted away.
+  const flowWriting = useRef(false);
   const settingsScroll = useRef(0);
   const helpScroll = useRef(0);
   const tagHasDraft = Boolean(tagName || tagStartDate || tagEndDate);
   const helpOpen = page === 'help';
   const settingsOpen = page === 'settings';
+  if (settingsOpen && settingsScope === 'bookkeeping' && !managementOpened) setManagementOpened(true);
 
   useEffect(() => {
     let cancelled = false;
@@ -131,13 +161,37 @@ export function App({
           try { window.localStorage.setItem('wealthflow.last-workspace.v2', 'planning'); }
           catch { setLedgerStatus('Planning is ready. This browser could not remember your last workspace.'); }
         }
-      } catch {
+      } catch (cause) {
+        activity.failure('ledger.load', cause);
         if (!cancelled) setLedgerError('Could not open the local ledger. Existing records were not replaced. Close other Wealthflow tabs, check browser storage permissions, or restore a valid backup.');
       } finally { if (!cancelled) setLedgerLoading(false); }
     }
     void openLedger();
     return () => { cancelled = true; };
-  }, [ledgerRepository, repository, initialWorkspace]);
+  }, [ledgerRepository, repository, initialWorkspace, activity]);
+
+  useEffect(() => {
+    if (!appOpenLogged.current) {
+      appOpenLogged.current = true;
+      activity.action('app.open', { workspace, ...(isTauri() ? { app: 'installed' } : {}) });
+    }
+    const onError = (event: ErrorEvent) => activity.failure('app.exception', event.error ?? event.message);
+    const onRejection = (event: PromiseRejectionEvent) => activity.failure('app.unhandled-rejection', event.reason);
+    window.addEventListener('error', onError);
+    window.addEventListener('unhandledrejection', onRejection);
+    return () => {
+      window.removeEventListener('error', onError);
+      window.removeEventListener('unhandledrejection', onRejection);
+    };
+    // The opening workspace is logged once; later switches are logged as navigation.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activity]);
+
+  useEffect(() => {
+    if (!ledger) return;
+    activity.setPrivateTerms('ledger', [...ledger.categories.map((category) => category.name), ...ledger.tags.map((tag) => tag.name),
+      ...(ledger.expectations ?? []).map((expectation) => expectation.name)]);
+  }, [activity, ledger]);
 
   useEffect(() => {
     const key = `income-confirmed-zero:${selectedMonth}`;
@@ -179,7 +233,11 @@ export function App({
       restoreSettingsFocus.current = false;
       return;
     }
-    if (settingsOpen) {
+    if (settingsOpen && restoreActivityFocus.current) {
+      restoreActivityFocus.current = false;
+      activityButton.current?.scrollIntoView?.({ block: 'center' });
+      activityButton.current?.focus({ preventScroll: true });
+    } else if (settingsOpen) {
       window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
       settingsHeading.current?.focus({ preventScroll: true });
     } else if (restoreSettingsFocus.current) {
@@ -237,11 +295,28 @@ export function App({
   })();
 
   function rememberWorkspace(next: Workspace) {
+    if (flowWriting.current) return;
+    if (next !== workspace || page !== 'workspace') activity.action('navigate.workspace', { to: next, from: page === 'workspace' ? workspace : page });
     setPage('workspace');
     setWorkspace(next);
     if (next === 'planning') setPlanningOpened(true);
+    if (next === 'flow') setFlowOpened(true);
     try { window.localStorage.setItem('wealthflow.last-workspace.v2', next); }
     catch { setLedgerStatus('Workspace changed, but this browser could not remember your last workspace.'); }
+  }
+
+  useEffect(() => {
+    if (!focusEntries.current || workspace !== 'bookkeeping' || ledgerView !== 'ledger') return;
+    focusEntries.current = false;
+    entriesHeading.current?.focus();
+  }, [workspace, ledgerView, reviewFilter]);
+
+  function openLedgerFromFlow(month: string, categoryId?: string) {
+    focusEntries.current = true;
+    setSelectedMonth(month);
+    setReviewFilter({ ...emptyReviewFilter, ...(categoryId ? { categoryId } : {}) });
+    setLedgerView('ledger');
+    rememberWorkspace('bookkeeping');
   }
 
   function markLedgerDraft() {
@@ -260,6 +335,19 @@ export function App({
     setPendingUndo(undefined);
     setLedgerStatus('');
     setSavedMonthLink('');
+    dismissEntryError();
+  }
+
+  function dismissEntryError() {
+    if (ledger) setLedgerError('');
+  }
+
+  function entryDetail() {
+    return {
+      type: entryType, amount: signOf(entryAmount), ...(isAmountExpression(entryAmount) ? { addedAmounts: true } : {}),
+      category: entryType === 'transfer' ? 'none needed' : entryCategory ? 'chosen' : 'missing', date: entryDate ? 'chosen' : 'missing',
+      ...(editing ? { revision: editing.revision } : {}),
+    };
   }
 
   async function saveEntry(event: FormEvent<HTMLFormElement>) {
@@ -299,6 +387,10 @@ export function App({
         ...current,
         transactions: [...current.transactions.filter((transaction) => transaction.id !== saved.id), saved],
       }));
+      activity.action(editing ? 'entry.edit' : 'entry.add', {
+        type: saved.type, tags: saved.tagIds.length, ...(isAmountExpression(entryAmount) ? { addedAmounts: true } : {}),
+        ...(saved.localDate.slice(0, 7) !== selectedMonth ? { otherMonth: true } : {}),
+      });
       setEditing(undefined);
       setEntryAmount('');
       setEntryNote('');
@@ -312,6 +404,7 @@ export function App({
       }
       requestAnimationFrame(() => amountInput.current?.focus());
     } catch (cause) {
+      activity.failure(editing ? 'entry.edit' : 'entry.add', cause, entryDetail());
       setLedgerError(cause instanceof Error ? cause.message : 'Could not save this entry. The draft is still available.');
     } finally {
       busyRef.current = false;
@@ -331,8 +424,10 @@ export function App({
         transactions: current.transactions.filter((entry) => entry.id !== deleted.id),
       }));
       setPendingUndo(deleted);
+      activity.action('entry.delete', { type: deleted.type, ...(deleted.splitGroupId ? { split: true } : {}) });
       setLedgerStatus('Entry deleted. Undo is available for 10 seconds.');
     } catch (cause) {
+      activity.failure('entry.delete', cause, { type: transaction.type, amount: amountSign(transaction.amount), revision: transaction.revision });
       setLedgerError(cause instanceof Error ? cause.message : 'Could not delete this entry.');
     } finally {
       busyRef.current = false;
@@ -349,8 +444,10 @@ export function App({
       const restored = await ledgerRepository.restoreTransaction(pendingUndo);
       setLedger((current) => current && ({ ...current, transactions: [...current.transactions, restored] }));
       setPendingUndo(undefined);
+      activity.action('entry.restore', { type: restored.type });
       setLedgerStatus('Entry restored.');
     } catch (cause) {
+      activity.failure('entry.restore', cause, { type: pendingUndo.type });
       setLedgerError(cause instanceof Error ? cause.message : 'Could not undo deletion.');
     } finally {
       busyRef.current = false;
@@ -386,15 +483,20 @@ export function App({
     requestAnimationFrame(() => amountInput.current?.focus());
   }
 
-  async function runLedgerAction(action: () => Promise<void>, failure: string): Promise<boolean> {
+  /** `committed` lets an action log success as soon as its write is stored, before any refresh that could still fail. */
+  async function runLedgerAction(action: (committed: () => void) => Promise<void>, failure: string, event: string, detail?: Record<string, string | number | boolean>): Promise<boolean> {
     if (busyRef.current) return false;
     busyRef.current = true;
     setLedgerBusy(true);
     setLedgerError('');
+    let stored = false;
+    const committed = () => { if (!stored) { stored = true; activity.action(event, detail); } };
     try {
-      await action();
+      await action(committed);
+      committed();
       return true;
     } catch (cause) {
+      activity.failure(event, cause, stored ? { ...detail, stage: 'refresh after the change was saved' } : detail);
       setLedgerError(cause instanceof Error ? cause.message : failure);
       return false;
     } finally {
@@ -433,7 +535,7 @@ export function App({
       setPendingSplitUndo({ original, added });
       setLedgerStatus(`Entry split into ${added.length} parts. Undo is available for 10 seconds.`);
       requestAnimationFrame(() => entriesHeading.current?.focus());
-    }, 'Could not split this entry. Nothing was changed.');
+    }, 'Could not split this entry. Nothing was changed.', 'entry.split', { type: original.type, parts: parts.length, partAmounts: amounts.map((amount) => signOf(amount)).join(', ') });
   }
 
   function undoSplit() {
@@ -449,7 +551,7 @@ export function App({
       }));
       setPendingSplitUndo(undefined);
       setLedgerStatus('Split undone. The original entry is restored.');
-    }, 'Could not undo the split.');
+    }, 'Could not undo the split.', 'entry.split-undo', { parts: added.length });
   }
 
   function saveCategory(category: LedgerCategory) {
@@ -463,7 +565,7 @@ export function App({
             ? first.displayOrder - second.displayOrder : first.kind === 'income' ? -1 : 1),
       }));
       setLedgerStatus(`Category ${saved.name} saved.`);
-    }, 'Could not save this category.');
+    }, 'Could not save this category.', 'category.save', { kind: category.kind, archived: category.archived, isNew: !ledger?.categories.some((entry) => entry.id === category.id) });
   }
 
   function saveTag(tag: LedgerTag) {
@@ -480,12 +582,13 @@ export function App({
         }));
       }
       setLedgerStatus(`Tag ${saved.name} saved.`);
-    }, 'Could not save this tag.');
+    }, 'Could not save this tag.', 'tag.save', { kind: tag.kind, archived: tag.archived });
   }
 
   function deleteTag(tag: LedgerTag) {
-    return runLedgerAction(async () => {
+    return runLedgerAction(async (committed) => {
       const { untaggedEntries } = await ledgerRepository.deleteTag(tag.id);
+      committed();
       setEntryTags((current) => current.filter((id) => id !== tag.id));
       setReviewFilter((current) => ({
         ...current,
@@ -501,7 +604,7 @@ export function App({
       refreshDrafts(reloaded);
       setSplitParts((current) => current.map((part) => ({ ...part, tagIds: part.tagIds.filter((id) => id !== tag.id) })));
       setLedgerStatus(`Tag ${tag.name} deleted${untaggedEntries ? ` and removed from ${untaggedEntries} ${untaggedEntries === 1 ? 'entry' : 'entries'}` : ''}.`);
-    }, 'Could not delete this tag.');
+    }, 'Could not delete this tag.', 'tag.delete', { kind: tag.kind });
   }
 
   function setActiveTrip(trip: ActiveTrip | undefined) {
@@ -515,7 +618,7 @@ export function App({
       setTripOptOut(false);
       const name = trip && ledger?.tags.find((tag) => tag.id === trip.tagId)?.name;
       setLedgerStatus(name ? `Trip mode on. New entries will be tagged ${name}.` : 'Trip mode ended. New entries are no longer tagged automatically.');
-    }, 'Could not change trip mode.');
+    }, 'Could not change trip mode.', 'trip.change', { on: Boolean(trip) });
   }
 
   function replaceTransaction(saved: LedgerTransaction) {
@@ -550,7 +653,10 @@ export function App({
         preferences: [...current.preferences.filter((item) => item.key !== preference.key), preference],
       }));
       setLedgerStatus(`${formatMonth(selectedMonth)} outlook inputs saved.`);
-    }, 'Could not save these outlook inputs.');
+    }, 'Could not save these outlook inputs.', 'outlook.save', {
+      incomeConfirmed: settings.incomeConfirmed, billsConfirmed: settings.billsConfirmed,
+      allowance: settings.allowance ? `${settings.allowance.mode}, ${signOf(settings.allowance.amount)}` : 'none',
+    });
   }
 
   function recordOccurrence(occurrence: OutlookOccurrence, amountText: string, date: string) {
@@ -573,7 +679,7 @@ export function App({
       setPendingRecordUndo(saved);
       const elsewhere = saved.localDate.slice(0, 7) !== selectedMonth ? ` in ${formatMonth(saved.localDate.slice(0, 7))}` : '';
       setLedgerStatus(`Recorded ${occurrence.expectation.name} as ${formatCash(parseCash(amount))}${elsewhere}. Undo is available for 10 seconds.`);
-    }, 'Could not record this entry.');
+    }, 'Could not record this entry.', 'occurrence.record', { type: occurrence.expectation.type, amount: signOf(amountText), otherMonth: date.slice(0, 7) !== selectedMonth });
   }
 
   function undoRecord() {
@@ -585,14 +691,14 @@ export function App({
       setEditing((current) => current?.id === recorded.id ? undefined : current);
       setPendingRecordUndo(undefined);
       setLedgerStatus(`Recording undone. ${recorded.note ?? 'The item'} is expected again.`);
-    }, 'Could not undo this recording.');
+    }, 'Could not undo this recording.', 'occurrence.record-undo');
   }
 
   function linkOccurrence(occurrence: OutlookOccurrence, transaction: LedgerTransaction) {
     return runLedgerAction(async () => {
       replaceTransaction(await ledgerRepository.linkTransaction(transaction.id, transaction.revision, occurrence.id));
       setLedgerStatus(`Matched ${occurrence.expectation.name} to ${transactionLabel(transaction, ledger!)} on ${formatDay(transaction.localDate)}.`);
-    }, 'Could not match this entry.');
+    }, 'Could not match this entry.', 'occurrence.link', { type: transaction.type, revision: transaction.revision });
   }
 
   function unlinkTransaction(transaction: LedgerTransaction) {
@@ -600,7 +706,7 @@ export function App({
       replaceTransaction(await ledgerRepository.linkTransaction(transaction.id, transaction.revision, undefined));
       if (pendingRecordUndo?.id === transaction.id) setPendingRecordUndo(undefined);
       setLedgerStatus(`Unlinked. The entry stays in the ledger and the expected item counts again.`);
-    }, 'Could not unlink this entry.');
+    }, 'Could not unlink this entry.', 'occurrence.unlink', { type: transaction.type, revision: transaction.revision });
   }
 
   function setOccurrenceSkipped(occurrence: OutlookOccurrence, skipped: boolean) {
@@ -612,7 +718,7 @@ export function App({
         skippedDates: skipped ? [...skippedDates, occurrence.nominalDate].sort() : skippedDates,
       }, 'update'));
       setLedgerStatus(skipped ? `${expectation.name} on ${formatDay(occurrence.effectiveDate)} skipped.` : `${expectation.name} on ${formatDay(occurrence.effectiveDate)} is expected again.`);
-    }, 'Could not change this expected item.');
+    }, 'Could not change this expected item.', 'occurrence.skip', { skipped, revision: expectation.revision });
   }
 
   function saveExpectation(expectation: LedgerExpectation, mode: 'create' | 'update') {
@@ -620,12 +726,13 @@ export function App({
       const saved = await ledgerRepository.saveExpectation(expectation, mode);
       replaceExpectation(saved);
       setLedgerStatus(`Expected ${saved.type === 'income' ? 'income' : 'bill'} ${saved.name} saved.`);
-    }, 'Could not save this expected item.');
+    }, 'Could not save this expected item.', 'expectation.save', { mode, type: expectation.type, amount: signOf(expectation.amount), recurrence: expectation.recurrence.type, revision: expectation.revision });
   }
 
   function deleteExpectation(expectation: LedgerExpectation) {
-    return runLedgerAction(async () => {
+    return runLedgerAction(async (committed) => {
       const { unlinkedEntries } = await ledgerRepository.deleteExpectation(expectation.id, expectation.revision);
+      committed();
       // Unlinking bumps entry revisions, so older undo snapshots may be stale.
       setPendingUndo(undefined);
       setPendingSplitUndo(undefined);
@@ -634,7 +741,7 @@ export function App({
       setLedger(reloaded);
       refreshDrafts(reloaded);
       setLedgerStatus(`${expectation.name} deleted${unlinkedEntries ? `; ${unlinkedEntries} recorded ${unlinkedEntries === 1 ? 'entry stays' : 'entries stay'} in the ledger` : ''}.`);
-    }, 'Could not delete this expected item.');
+    }, 'Could not delete this expected item.', 'expectation.delete', { type: expectation.type, revision: expectation.revision });
   }
 
   function openDay(day: string, categoryId?: string) {
@@ -665,8 +772,10 @@ export function App({
       setTagStartDate('');
       setTagEndDate('');
       setShowTripDates(false);
+      activity.action('tag.create', { kind: created.kind, ...(created.startDate || created.endDate ? { tripDates: true } : {}) });
       setLedgerStatus('Tag created. Select it under Tags to add it to an entry.');
     } catch (cause) {
+      activity.failure('tag.create', cause, { kind: tagKind });
       setTagError(cause instanceof Error ? cause.message : 'Could not create this tag.');
     } finally {
       busyRef.current = false;
@@ -687,8 +796,10 @@ export function App({
         preferences: [...current.preferences.filter((item) => item.key !== preference.key), preference],
       }));
       setZeroIncomeConfirmed(true);
+      activity.action('income.confirm-zero');
       setLedgerStatus(`Income confirmed as zero for ${formatMonth(selectedMonth)}.`);
     } catch (cause) {
+      activity.failure('income.confirm-zero', cause);
       setLedgerError(cause instanceof Error ? cause.message : 'Could not save this confirmation.');
     } finally {
       busyRef.current = false;
@@ -712,11 +823,13 @@ export function App({
       const plan = mode === 'ledger' ? undefined : snapshot.plan;
       const text = serializeBackupV2({ ledger: snapshot.ledger, ...(plan ? { plan } : {}) }, new Date().toISOString());
       const result = await exportBackupFile(text, `wealthflow-${today}.json`);
+      activity.action('backup.export', { mode, result, plan: Boolean(plan) });
       const scope = mode === 'available' && !plan ? ' Only the ledger was included because no readable saved plan exists.' : '';
       setLedgerStatus((result === 'saved' ? 'Private JSON backup saved.' :
         result === 'cancelled' ? 'Export cancelled. Saved records are unchanged.' : 'Backup download requested. Keep the unencrypted file private.') +
         (result === 'cancelled' ? '' : scope));
     } catch (cause) {
+      activity.failure('backup.export', cause, { mode });
       setLedgerError(cause instanceof Error ? cause.message : 'Could not export a backup. Saved records are unchanged.');
     } finally {
       busyRef.current = false;
@@ -734,7 +847,9 @@ export function App({
       const sections = document.backupVersion === 1 ? ['plan'] as const : document.includedSections;
       const revision = await captureBackupRevision([...sections], databaseName);
       setPendingImport({ text, document, revision });
+      activity.action('backup.inspect', { version: document.backupVersion, sections: sections.join(', ') });
     } catch (cause) {
+      activity.failure('backup.inspect', cause, { bytes: text.length });
       setLedgerError(cause instanceof Error ? cause.message : 'Could not read this backup. Saved records are unchanged.');
     } finally {
       setLedgerBusy(false);
@@ -746,12 +861,13 @@ export function App({
     if (!file) return;
     setPendingImport(undefined);
     if (file.size > MAX_BACKUP_BYTES) {
+      activity.failure('backup.inspect', new Error('The chosen file is larger than the 5 MB backup limit.'), { bytes: file.size });
       setLedgerError('Choose a Wealthflow JSON backup smaller than 5 MB. Saved records are unchanged.');
       setFileInputKey((key) => key + 1);
       return;
     }
     try { await inspectText(await file.text()); }
-    catch { setLedgerError('Could not read this file. Saved records are unchanged.'); }
+    catch (cause) { activity.failure('backup.inspect', cause, { bytes: file.size }); setLedgerError('Could not read this file. Saved records are unchanged.'); }
   }
 
   async function inspectNativeFile() {
@@ -764,6 +880,7 @@ export function App({
       }
       await inspectText(text);
     } catch (cause) {
+      activity.failure('backup.inspect', cause, { source: 'file picker' });
       setLedgerError(cause instanceof Error ? cause.message : 'Could not read this backup. Saved records are unchanged.');
     }
   }
@@ -776,6 +893,7 @@ export function App({
 
   async function confirmRestore() {
     if (!pendingImport || busyRef.current) return;
+    let restoredStored = false;
     busyRef.current = true;
     setLedgerBusy(true);
     setLedgerError('');
@@ -785,6 +903,8 @@ export function App({
         plan: planRepository,
         ledger: ledgerRepository,
       }, pendingImport.revision, databaseName);
+      restoredStored = true;
+      activity.action('backup.restore', { version: restored.backupVersion, sections: restored.backupVersion === 1 ? 'plan' : restored.includedSections.join(', ') });
       if (restored.backupVersion === 2 && restored.includedSections.includes('ledger')) {
         setLedger(await ledgerRepository.load());
         setLedgerEpoch((epoch) => epoch + 1);
@@ -806,6 +926,7 @@ export function App({
       setPendingImport(undefined);
       setLedgerStatus('Backup restored after explicit confirmation. No records were merged.');
     } catch (cause) {
+      activity.failure('backup.restore', cause, restoredStored ? { stage: 'refresh after the restore was saved' } : undefined);
       setLedgerError(cause instanceof Error ? cause.message : 'Could not restore the backup. Existing records were not replaced.');
     } finally {
       busyRef.current = false;
@@ -865,8 +986,8 @@ export function App({
       <button type="submit" disabled={ledgerBusy || !tagName.trim()}>Create tag</button>
     </form>
   </details>;
-  const workspaceContent = workspace === 'bookkeeping' && (
-      <section className="bookkeeping" hidden={page !== 'workspace'} aria-labelledby="bookkeeping-title">
+  const workspaceContent = bookkeepingOpened && (
+      <section className="bookkeeping" hidden={page !== 'workspace' || workspace !== 'bookkeeping'} aria-labelledby="bookkeeping-title">
         <div className="ledger-heading">
           <div>
             <h1 id="bookkeeping-title">Bookkeeping</h1>
@@ -888,7 +1009,7 @@ export function App({
           </div>}
           <div className="view-switch" role="group" aria-label="Bookkeeping view">
             {(['ledger', 'calendar', 'outlook', 'year'] as const).map((view) => <button key={view} type="button" aria-pressed={ledgerView === view}
-              onClick={() => { if (view !== ledgerView) { setLedgerView(view); setLedgerStatus(''); } }}>{viewLabels[view]}</button>)}
+              onClick={() => { if (view !== ledgerView) { setLedgerView(view); setLedgerStatus(''); dismissEntryError(); activity.action('navigate.ledger-view', { to: view }); } }}>{viewLabels[view]}</button>)}
           </div>
         </div>
         {totals && ledger && !yearMode && <dl className={`ledger-totals${outlook?.complete ? ' with-projection' : ''}`} aria-label={`${formatMonth(selectedMonth)} recorded totals`}>
@@ -914,13 +1035,13 @@ export function App({
             setLedgerView('ledger');
             requestAnimationFrame(() => entriesHeading.current?.focus());
           }} />}
-          {ledgerView === 'outlook' && <>
+          {outlookOpened && <div hidden={ledgerView !== 'outlook'}>
             {pendingRecordUndo && <p className="ledger-status">Entry recorded. <button type="button" className="text-button" disabled={ledgerBusy}
               onClick={undoRecord}>Undo</button></p>}
             <LedgerOutlook key={ledgerEpoch} ledger={ledger} month={selectedMonth} today={today} busy={ledgerBusy}
               onSaveSettings={saveOutlookSettings} onRecord={recordOccurrence} onLink={linkOccurrence} onUnlink={unlinkTransaction}
               onSetSkipped={setOccurrenceSkipped} onSaveExpectation={saveExpectation} onDeleteExpectation={deleteExpectation} />
-          </>}
+          </div>}
           {ledgerView !== 'year' && ledgerView !== 'outlook' && <div className="ledger-layout">
             <div className="ledger-main">
             {ledgerView === 'calendar' ? <LedgerCalendar ledger={ledger} month={selectedMonth}
@@ -963,6 +1084,11 @@ export function App({
                   <input id="entry-date" type="date" required value={entryDate} disabled={ledgerBusy}
                     onChange={(event) => { setEntryDate(event.target.value); markLedgerDraft(); }} />
                 </label>
+                <div className="date-shortcuts" role="group" aria-label="Entry date">
+                  {([['Today', today], ['Yesterday', addDays(today, -1)]] as const).map(([label, date]) => <button key={label} type="button" className="chip"
+                    disabled={ledgerBusy} aria-pressed={entryDate === date} onClick={() => { setEntryDate(date); markLedgerDraft(); }}>{label}</button>)}
+                  {entryDate !== today && <span className="date-cue">Not today: {formatDay(entryDate)}</span>}
+                </div>
                 {quickCategories.length > 1 && <div className="quick-categories" role="group" aria-label="Frequent categories">
                   {quickCategories.map((category) => <button key={category.id} type="button" className="chip" disabled={ledgerBusy}
                     aria-pressed={entryCategory === category.id} onClick={() => { setEntryCategory(category.id); markLedgerDraft(); }}>{category.name}</button>)}
@@ -1069,7 +1195,7 @@ export function App({
   const emptyLedgerReplacement = pendingImport?.document.backupVersion === 2 &&
     pendingImport.document.ledger !== undefined && pendingImport.document.ledger.transactions.length === 0;
 
-  return <>
+  return <ActivityLogContext.Provider value={activity}>
     <a className="skip-link" href="#app-main">Skip to content</a>
     <header className="site-header app-shell-header">
       <div className="brand">
@@ -1081,29 +1207,50 @@ export function App({
               setPage(helpReturnPage);
             } else {
               helpScroll.current = window.scrollY;
-              setHelpReturnPage(settingsOpen ? 'settings' : 'workspace');
+              setHelpReturnPage(page === 'activity' ? 'activity' : settingsOpen ? 'settings' : 'workspace');
+              activity.action('navigate.page', { to: 'help' });
               setPage('help');
             }
           }}>?</button>
       </div>
       <nav className="app-workspaces" aria-label="Workspaces">
-        <button type="button" aria-current={page === 'workspace' && workspace === 'bookkeeping' ? 'page' : undefined} onClick={() => rememberWorkspace('bookkeeping')}>Bookkeeping</button>
+        <button type="button" aria-current={page === 'workspace' && workspace === 'bookkeeping' ? 'page' : undefined} onClick={() => {
+          if (page === 'workspace' && workspace === 'bookkeeping' && ledgerView !== 'ledger') {
+            setLedgerView('ledger');
+            activity.action('navigate.ledger-view', { to: 'ledger' });
+            requestAnimationFrame(() => amountInput.current?.focus());
+            return;
+          }
+          rememberWorkspace('bookkeeping');
+        }}>Bookkeeping</button>
         <button type="button" aria-current={page === 'workspace' && workspace === 'planning' ? 'page' : undefined} onClick={() => rememberWorkspace('planning')}>Planning</button>
+        <button type="button" aria-current={page === 'workspace' && workspace === 'flow' ? 'page' : undefined} onClick={() => rememberWorkspace('flow')}>Flow</button>
       </nav>
       <div className="actions">
-        <button type="button" className="text-button" ref={settingsButton} aria-current={settingsOpen ? 'page' : undefined}
+        <button type="button" className="text-button" ref={settingsButton} aria-current={settingsOpen || page === 'activity' ? 'page' : undefined}
           disabled={workspace === 'planning' && !planningReady && !settingsOpen} onClick={() => {
-          if (settingsOpen) return;
+          if (settingsOpen || flowWriting.current) return;
           if (!helpOpen) settingsScroll.current = window.scrollY;
           setLedgerStatus('');
-          setSettingsScope(workspace);
+          dismissEntryError();
+          if (page !== 'activity') setSettingsScope(workspace === 'planning' ? 'planning' : 'bookkeeping');
+          activity.action('navigate.page', { to: 'settings' });
           setPage('settings');
         }}>Backup &amp; settings</button>
       </div>
     </header>
     <main id="app-main" tabIndex={-1} aria-busy={ledgerLoading || ledgerBusy}>
+      <ErrorBoundary resetKey={`${page}:${workspace}`} onError={(error) => activity.failure('app.crash', error, { page, workspace })}>
       {workspaceContent}
-      {helpOpen && <Help returnLabel={helpReturnPage === 'settings' ? 'Back to Backup & settings' : 'Back to your workspace'} onReturn={() => {
+      {flowOpened && <FlowWorkspace ledger={ledger} ledgerLoading={ledgerLoading} ledgerError={ledgerError} month={selectedMonth} today={today}
+        visible={page === 'workspace' && workspace === 'flow'} planRepository={flowPlanRepository} planEpoch={planEpoch} planHasDrafts={planHasDrafts}
+        onMonthChange={setSelectedMonth} onPlanChanged={() => setPlanEpoch((epoch) => epoch + 1)} onOpenLedger={openLedgerFromFlow}
+        onOpenPlanning={() => rememberWorkspace('planning')} onBusyChange={(busy) => { flowWriting.current = busy; }} />}
+      {page === 'activity' && <ActivityLogPage onReturn={() => {
+        restoreActivityFocus.current = true;
+        setPage('settings');
+      }} />}
+      {helpOpen && <Help returnLabel={helpReturnPage === 'settings' ? 'Back to Backup & settings' : helpReturnPage === 'activity' ? 'Back to Activity log' : 'Back to your workspace'} onReturn={() => {
         restoreHelpFocus.current = true;
         setPage(helpReturnPage);
       }} />}
@@ -1112,7 +1259,7 @@ export function App({
           restoreSettingsFocus.current = true;
           setLedgerStatus('');
           setPage('workspace');
-        }}>Back to {workspace === 'planning' ? 'Planning' : 'Bookkeeping'}</button>
+        }}>Back to {workspace === 'planning' ? 'Planning' : workspace === 'flow' ? 'Flow' : 'Bookkeeping'}</button>
         <h1 ref={settingsHeading} tabIndex={-1}>Backup &amp; settings</h1>
         <label className="settings-scope">Settings section
           <select value={settingsScope} onChange={(event) => {
@@ -1160,18 +1307,25 @@ export function App({
             }}>Cancel import</button>
           </div>
         </section>}
-        {ledger && <LedgerManagement ledger={ledger} busy={ledgerBusy} onSaveCategory={saveCategory} onSaveTag={saveTag} onDeleteTag={deleteTag} />}
       </section>}
       <div className="settings-page" hidden={!settingsOpen}>
         <OfflineSupport busy={ledgerBusy || planBusy} hasUnsavedWork={ledgerHasDraft || Boolean(splitting) || tagHasDraft || planHasDrafts} />
+        <ActivityLogSettings buttonRef={activityButton} onView={() => {
+          activity.action('navigate.page', { to: 'activity' });
+          setPage('activity');
+        }} />
         <details className="privacy-note"><summary>Privacy and recovery</summary>
           <p>{isTauri()
             ? 'Your records stay in this app’s local storage on this device. Anyone using your device account may see them. Export a backup before uninstalling, clearing app data or moving devices. Browser and app installations do not share data.'
             : 'Your records stay in this browser profile. Anyone using the profile may see them. Export a backup before clearing site data, moving devices or changing browsers. Local storage does not isolate shared browser profiles.'}</p>
         </details>
       </div>
+      {ledger && managementOpened && <div className="settings-page" hidden={!settingsOpen || settingsScope !== 'bookkeeping'}>
+        <LedgerManagement ledger={ledger} busy={ledgerBusy} onSaveCategory={saveCategory} onSaveTag={saveTag} onDeleteTag={deleteTag} />
+      </div>}
+      </ErrorBoundary>
     </main>
-    {workspace === 'bookkeeping' ? !ledgerLoading && <footer>Stored on this device · Manual records and projections are not financial advice</footer> :
+    {workspace !== 'planning' ? !ledgerLoading && <footer>Stored on this device · Manual records and projections are not financial advice</footer> :
       planningReady && <footer>Stored on this device · Manual records and projections are not financial advice</footer>}
-  </>;
+  </ActivityLogContext.Provider>;
 }
