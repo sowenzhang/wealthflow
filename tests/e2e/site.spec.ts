@@ -39,6 +39,8 @@ test('public pages are indexable and lead to the private app', async ({ page }) 
     expect((await page.request.get(source!)).ok()).toBe(true);
   }
   await expect(page.locator('footer')).toHaveCSS('text-align', 'center');
+  await expect(page.locator('#install').getByRole('link', { name: /privacy/i })).toHaveCount(0);
+  await expect(page.locator('footer').getByRole('link', { name: 'Privacy & recovery' })).toBeVisible();
   const accessibility = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
   expect(accessibility.violations).toEqual([]);
   await page.getByRole('link', { name: 'Privacy & recovery' }).first().click();
@@ -89,7 +91,7 @@ test('the demo previews surround the hero and open a centered, keyboard-accessib
   await expect(viewer).toBeHidden();
   await expect(bookkeeping).toBeFocused();
   await page.setViewportSize({ width: 320, height: 800 });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
 });
 
 test('all demo screenshots and installation guidance remain available without JavaScript', async ({ browser }) => {
