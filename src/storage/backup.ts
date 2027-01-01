@@ -1,10 +1,14 @@
 import { z } from 'zod';
-import { validateLedgerDataset, type LedgerDataset } from '../domain/ledger';
+import { validateLedgerDataset, type LedgerDataset, type LedgerPreference } from '../domain/ledger';
+import { ACTIVE_TRIP_KEY } from '../domain/ledgerReview';
 import { CALCULATION_VERSION, planSchema, type Plan } from '../domain/plan';
 import { connectDatabase, StorageError } from './database';
 import type { PlanRepository } from './repository';
 
 export const MAX_BACKUP_BYTES = 5 * 1024 * 1024;
+
+/** Per-device UI state such as trip mode never leaves the device or arrives through a restore. */
+const portablePreference = (preference: LedgerPreference) => preference.key !== ACTIVE_TRIP_KEY;
 
 const supportedCalculationVersion = z.enum(['scaffold-1', 'income-1', CALCULATION_VERSION]);
 
@@ -95,7 +99,7 @@ export async function readPersistedSnapshot(databaseName = 'wealthflow'): Promis
     return {
       ...(plan?.success ? { plan: plan.data } : {}),
       planUnreadable: plan !== undefined && !plan.success,
-      ledger: validateLedgerDataset({ categories, tags, transactions, preferences }),
+      ledger: validateLedgerDataset({ categories, tags, transactions, preferences: preferences.filter(portablePreference) }),
     };
   } finally { database.close(); }
 }
@@ -298,7 +302,7 @@ export async function restoreBackupDocument(
         for (const category of backup.ledger.categories) await transaction.objectStore('categories').put(category);
         for (const tag of backup.ledger.tags) await transaction.objectStore('tags').put(tag);
         for (const entry of backup.ledger.transactions) await transaction.objectStore('transactions').put(entry);
-        for (const preference of backup.ledger.preferences) await transaction.objectStore('preferences').put(preference);
+        for (const preference of backup.ledger.preferences.filter(portablePreference)) await transaction.objectStore('preferences').put(preference);
         await metadata.put({ key: 'generation', value: marker.value + 1 });
       }
       await transaction.done;

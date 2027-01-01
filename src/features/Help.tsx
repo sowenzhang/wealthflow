@@ -43,8 +43,13 @@ export function Help({ onReturn, returnLabel = 'Back to your workspace' }: { onR
       <h2 id="help-use">How to use it</h2>
       <ol className="help-steps">
         <li><strong>Record activity in Bookkeeping.</strong> Choose an amount, type and category.
-          The local date defaults to today; change it for backdated entries. Tags are optional and are never applied automatically.
-          Edit or delete entries later, and undo a recent deletion.</li>
+          Add several amounts with +, for example 12.50+8.75. The local date defaults to today; change it for backdated entries.
+          Tags are optional. They are only added for you while you turn on trip mode, and you can untick the trip tag on any entry.
+          Edit, repeat, split or delete entries later, and undo a recent deletion or split.</li>
+        <li><strong>Review spending.</strong> Select a category bar or tag to filter the month. The month totals stay the same, and a
+          filter summary shows the subset. Trip totals include every date, so bookings made before travel still count. Calendar shows
+          each day and a day-by-category table; Year shows recorded net for each month and whether income is confirmed.
+          Rename or archive categories and tags in Backup &amp; settings; past entries keep their totals. Deleting a tag removes it from its entries without changing any amounts.</li>
         <li><strong>Use Planning separately.</strong> Add the accounts and schedules needed for
           your projection. Bookkeeping does not require an account or a valid forecast.</li>
         <li><strong>Add Income.</strong> Enter your usual take-home pay and paydays. Use

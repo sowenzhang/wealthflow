@@ -1,10 +1,21 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
-import { calculateMonthTotals, normalizeLedgerAmount, type LedgerDataset, type LedgerTag, type LedgerTransaction } from './domain/ledger';
+import { calculateMonthTotals, type LedgerCategory, type LedgerDataset, type LedgerTag, type LedgerTransaction } from './domain/ledger';
+import {
+  ACTIVE_TRIP_KEY, encodeActiveTrip, filterTransactions, frequentCategories, isAmountExpression, parseAmountExpression,
+  readActiveTrip, summarizeTransactions, tripAppliesTo, type ActiveTrip, type SplitPartInput,
+} from './domain/ledgerReview';
 import { formatCash, parseCash } from './domain/money';
 import { shiftMonth } from './domain/calendar';
 import { Help } from './features/Help';
 import { OfflineSupport } from './features/OfflineSupport';
+import { formatDay, formatMonth, formatSigned, signFor, transactionLabel } from './features/bookkeeping/format';
+import { LedgerCalendar } from './features/bookkeeping/LedgerCalendar';
+import { LedgerManagement } from './features/bookkeeping/LedgerManagement';
+import { emptyReviewFilter, hasActiveFilter, type ReviewFilter } from './features/bookkeeping/filters';
+import { LedgerReviewPanel } from './features/bookkeeping/LedgerReviewPanel';
+import { LedgerYear } from './features/bookkeeping/LedgerYear';
+import { SplitEditor } from './features/bookkeeping/SplitEditor';
 import { PlanningWorkspace } from './PlanningWorkspace';
 import { captureBackupRevision, MAX_BACKUP_BYTES, parseBackupDocument, readPersistedSnapshot, restoreBackupDocument, serializeBackupV2 } from './storage/backup';
 import { createLedgerRepository, type LedgerRepository } from './storage/ledgerRepository';
@@ -12,6 +23,8 @@ import { createPlanRepository, type PlanRepository } from './storage/repository'
 import { exportBackupFile, selectNativeBackup } from './platform/backupFiles';
 
 type Workspace = 'bookkeeping' | 'planning';
+type LedgerView = 'ledger' | 'calendar' | 'year';
+type SplitUndo = { original: LedgerTransaction; added: LedgerTransaction[] };
 type BackupDocument = ReturnType<typeof parseBackupDocument>;
 type PendingImport = { text: string; document: BackupDocument; revision: Awaited<ReturnType<typeof captureBackupRevision>> };
 
@@ -25,23 +38,6 @@ function lastWorkspace(): Workspace {
     const saved = window.localStorage.getItem('wealthflow.last-workspace.v2');
     return saved === 'planning' || saved === 'bookkeeping' ? saved : 'bookkeeping';
   } catch { return 'bookkeeping'; }
-}
-
-function formatMonth(month: string) {
-  const [year, value] = month.split('-').map(Number);
-  return new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(new Date(year, value - 1, 1));
-}
-
-function transactionLabel(transaction: LedgerTransaction, dataset: LedgerDataset) {
-  if (transaction.note) return transaction.note;
-  if (transaction.type === 'transfer') return 'Transfer';
-  return dataset.categories.find((category) => category.id === transaction.categoryId)?.name ?? 'Entry';
-}
-
-function signFor(transaction: LedgerTransaction) {
-  if (transaction.type === 'income' || transaction.type === 'refund') return '+';
-  if (transaction.type === 'expense') return '−';
-  return '';
 }
 
 export function App({
@@ -93,6 +89,12 @@ export function App({
   const [savedMonthLink, setSavedMonthLink] = useState('');
   const [pendingImport, setPendingImport] = useState<PendingImport>();
   const [fileInputKey, setFileInputKey] = useState(0);
+  const [ledgerView, setLedgerView] = useState<LedgerView>('ledger');
+  const [reviewFilter, setReviewFilter] = useState<ReviewFilter>(emptyReviewFilter);
+  const [splitting, setSplitting] = useState<LedgerTransaction>();
+  const [pendingSplitUndo, setPendingSplitUndo] = useState<SplitUndo>();
+  const [tripOptOut, setTripOptOut] = useState(false);
+  const entriesHeading = useRef<HTMLHeadingElement>(null);
   const amountInput = useRef<HTMLInputElement>(null);
   const busyRef = useRef(false);
   const helpButton = useRef<HTMLButtonElement>(null);
@@ -138,6 +140,10 @@ export function App({
   }, [ledger, selectedMonth]);
 
   useEffect(() => {
+    setReviewFilter((current) => current.day && !current.day.startsWith(`${selectedMonth}-`) ? { ...current, day: undefined } : current);
+  }, [selectedMonth]);
+
+  useEffect(() => {
     if (!ledger || entryType === 'transfer') return;
     const kind = entryType === 'income' ? 'income' : 'expense';
     const options = ledger.categories.filter((category) => category.kind === kind &&
@@ -150,6 +156,11 @@ export function App({
     const timeout = window.setTimeout(() => setPendingUndo(undefined), 10000);
     return () => window.clearTimeout(timeout);
   }, [pendingUndo]);
+  useEffect(() => {
+    if (!pendingSplitUndo) return;
+    const timeout = window.setTimeout(() => setPendingSplitUndo(undefined), 10000);
+    return () => window.clearTimeout(timeout);
+  }, [pendingSplitUndo]);
   useEffect(() => {
     if (page !== 'help' && restoreHelpFocus.current) {
       window.scrollTo({ top: helpScroll.current, left: 0, behavior: 'auto' });
@@ -192,6 +203,23 @@ export function App({
   [ledger, selectedMonth]);
   const incomeRecorded = monthTransactions.some((transaction) => transaction.type === 'income');
   const needsIncomeConfirmation = monthTransactions.length > 0 && !incomeRecorded && !zeroIncomeConfirmed;
+  const filterActive = hasActiveFilter(reviewFilter);
+  const visibleTransactions = useMemo(() => filterTransactions(monthTransactions, {
+    ...(reviewFilter.day ? { period: reviewFilter.day } : {}),
+    ...(reviewFilter.categoryId ? { categoryId: reviewFilter.categoryId } : {}),
+    tagIds: reviewFilter.tagIds,
+    tagMode: reviewFilter.tagMode,
+    excludeTagIds: reviewFilter.excludeTagIds,
+  }), [monthTransactions, reviewFilter]);
+  const visibleSummary = summarizeTransactions(visibleTransactions);
+  const activeTrip = ledger ? readActiveTrip(ledger) : undefined;
+  const tripTag = activeTrip && ledger?.tags.find((tag) => tag.id === activeTrip.tagId);
+  const tripTagApplies = Boolean(tripTag && !editing && entryType !== 'transfer' && !tripOptOut && tripAppliesTo(activeTrip, entryDate));
+  const effectiveTags = tripTagApplies && tripTag && !entryTags.includes(tripTag.id) ? [...entryTags, tripTag.id] : entryTags;
+  const amountTotal = (() => {
+    if (!isAmountExpression(entryAmount)) return '';
+    try { return parseAmountExpression(entryAmount); } catch { return ''; }
+  })();
 
   function rememberWorkspace(next: Workspace) {
     setPage('workspace');
@@ -212,6 +240,7 @@ export function App({
     setEntryAmount('');
     setEntryNote('');
     setEntryTags([]);
+    setTripOptOut(false);
     setLedgerHasDraft(false);
     setPendingUndo(undefined);
     setLedgerStatus('');
@@ -226,7 +255,7 @@ export function App({
     setLedgerError('');
     setLedgerStatus('');
     try {
-      const amount = normalizeLedgerAmount(entryAmount);
+      const amount = parseAmountExpression(entryAmount);
       const now = new Date().toISOString();
       // Keep imported metadata the editor does not show; drop a refund link only when the type no longer allows it.
       const hidden = editing ? {
@@ -242,7 +271,7 @@ export function App({
         type: entryType,
         amount,
         ...(entryType === 'transfer' ? {} : { categoryId: entryCategory }),
-        tagIds: entryTags,
+        tagIds: entryType === 'transfer' ? [] : effectiveTags,
         createdAt: editing?.createdAt ?? now,
         updatedAt: now,
         ...(entryNote.trim() ? { note: entryNote.trim() } : {}),
@@ -258,8 +287,9 @@ export function App({
       setEntryAmount('');
       setEntryNote('');
       setEntryTags([]);
+      setTripOptOut(false);
       setLedgerHasDraft(false);
-      setLedgerStatus(editing ? 'Entry updated and saved.' : 'Entry saved.');
+      setLedgerStatus(editing ? 'Entry updated and saved.' : `Entry saved${amountTotal ? ` as ${formatCash(parseCash(amount))}` : ''}.`);
       if (saved.localDate.slice(0, 7) !== selectedMonth) {
         setSavedMonthLink(saved.localDate.slice(0, 7));
         setLedgerStatus('Entry saved to its selected date. Choose its month to view it.');
@@ -323,6 +353,156 @@ export function App({
     setLedgerHasDraft(true);
     setLedgerError('');
     requestAnimationFrame(() => amountInput.current?.focus());
+  }
+
+  function repeatEntry(transaction: LedgerTransaction) {
+    setEditing(undefined);
+    setSplitting(undefined);
+    setEntryType(transaction.type);
+    setEntryAmount(transaction.amount);
+    setEntryCategory(transaction.categoryId ?? '');
+    setEntryNote(transaction.note ?? '');
+    setEntryTags(transaction.tagIds.filter((id) => !ledger?.tags.find((tag) => tag.id === id)?.archived));
+    setLedgerHasDraft(true);
+    setLedgerError('');
+    setSavedMonthLink('');
+    setLedgerStatus(`Repeating ${transactionLabel(transaction, ledger!)} on ${entryDate}. Check the amount and date, then save.`);
+    requestAnimationFrame(() => amountInput.current?.focus());
+  }
+
+  async function runLedgerAction(action: () => Promise<void>, failure: string): Promise<boolean> {
+    if (busyRef.current) return false;
+    busyRef.current = true;
+    setLedgerBusy(true);
+    setLedgerError('');
+    try {
+      await action();
+      return true;
+    } catch (cause) {
+      setLedgerError(cause instanceof Error ? cause.message : failure);
+      return false;
+    } finally {
+      busyRef.current = false;
+      setLedgerBusy(false);
+    }
+  }
+
+  function saveSplit(original: LedgerTransaction, parts: SplitPartInput[], amounts: string[]) {
+    void runLedgerAction(async () => {
+      const now = new Date().toISOString();
+      const splitGroupId = original.splitGroupId ?? crypto.randomUUID();
+      const additions = parts.map((part, index) => ({
+        id: crypto.randomUUID(),
+        localDate: original.localDate,
+        type: original.type,
+        amount: amounts[index],
+        categoryId: part.categoryId,
+        tagIds: part.tagIds,
+        splitGroupId,
+        createdAt: now,
+        updatedAt: now,
+        ...(part.note?.trim() ? { note: part.note.trim() } : {}),
+        ...(original.accountId ? { accountId: original.accountId } : {}),
+        ...(original.originalExpenseId ? { originalExpenseId: original.originalExpenseId } : {}),
+        // The plan occurrence link stays on the first part so the recorded occurrence is not orphaned.
+        ...(index === 0 && original.occurrenceId ? { occurrenceId: original.occurrenceId } : {}),
+      }));
+      const { added } = await ledgerRepository.replaceTransactions([{ id: original.id, revision: original.revision }], additions);
+      setLedger((current) => current && ({
+        ...current,
+        transactions: [...current.transactions.filter((entry) => entry.id !== original.id), ...added],
+      }));
+      setSplitting(undefined);
+      setPendingUndo(undefined);
+      setPendingSplitUndo({ original, added });
+      setLedgerStatus(`Entry split into ${added.length} parts. Undo is available for 10 seconds.`);
+      requestAnimationFrame(() => entriesHeading.current?.focus());
+    }, 'Could not split this entry. Nothing was changed.');
+  }
+
+  function undoSplit() {
+    if (!pendingSplitUndo) return;
+    const { original, added } = pendingSplitUndo;
+    void runLedgerAction(async () => {
+      const { added: restored } = await ledgerRepository.replaceTransactions(
+        added.map((entry) => ({ id: entry.id, revision: entry.revision })), [original]);
+      const removedIds = new Set(added.map((entry) => entry.id));
+      setLedger((current) => current && ({
+        ...current,
+        transactions: [...current.transactions.filter((entry) => !removedIds.has(entry.id)), ...restored],
+      }));
+      setPendingSplitUndo(undefined);
+      setLedgerStatus('Split undone. The original entry is restored.');
+    }, 'Could not undo the split.');
+  }
+
+  function saveCategory(category: LedgerCategory) {
+    return runLedgerAction(async () => {
+      const saved = await ledgerRepository.saveCategory(category);
+      setLedger((current) => current && ({
+        ...current,
+        categories: current.categories.some((entry) => entry.id === saved.id)
+          ? current.categories.map((entry) => entry.id === saved.id ? saved : entry)
+          : [...current.categories, saved].sort((first, second) => first.kind === second.kind
+            ? first.displayOrder - second.displayOrder : first.kind === 'income' ? -1 : 1),
+      }));
+      setLedgerStatus(`Category ${saved.name} saved.`);
+    }, 'Could not save this category.');
+  }
+
+  function saveTag(tag: LedgerTag) {
+    return runLedgerAction(async () => {
+      const saved = await ledgerRepository.saveTag(tag);
+      setLedger((current) => current && ({ ...current, tags: current.tags.map((entry) => entry.id === saved.id ? saved : entry) }));
+      if (saved.archived) {
+        setEntryTags((current) => current.filter((id) => id !== saved.id));
+        setReviewFilter((current) => ({
+          ...current,
+          tagIds: current.tagIds.filter((id) => id !== saved.id),
+          excludeTagIds: current.excludeTagIds.filter((id) => id !== saved.id),
+        }));
+      }
+      setLedgerStatus(`Tag ${saved.name} saved.`);
+    }, 'Could not save this tag.');
+  }
+
+  function deleteTag(tag: LedgerTag) {
+    return runLedgerAction(async () => {
+      const { untaggedEntries } = await ledgerRepository.deleteTag(tag.id);
+      if (editing?.tagIds.includes(tag.id)) clearEntry();
+      setEntryTags((current) => current.filter((id) => id !== tag.id));
+      setReviewFilter((current) => ({
+        ...current,
+        tagIds: current.tagIds.filter((id) => id !== tag.id),
+        excludeTagIds: current.excludeTagIds.filter((id) => id !== tag.id),
+      }));
+      // Undo snapshots may reference the deleted tag or stale revisions.
+      setPendingUndo(undefined);
+      setPendingSplitUndo(undefined);
+      setSplitting(undefined);
+      setLedger(await ledgerRepository.load());
+      setLedgerStatus(`Tag ${tag.name} deleted${untaggedEntries ? ` and removed from ${untaggedEntries} ${untaggedEntries === 1 ? 'entry' : 'entries'}` : ''}.`);
+    }, 'Could not delete this tag.');
+  }
+
+  function setActiveTrip(trip: ActiveTrip | undefined) {
+    void runLedgerAction(async () => {
+      const preference = { key: ACTIVE_TRIP_KEY, value: encodeActiveTrip(trip) };
+      await ledgerRepository.savePreference(preference);
+      setLedger((current) => current && ({
+        ...current,
+        preferences: [...current.preferences.filter((item) => item.key !== ACTIVE_TRIP_KEY), preference],
+      }));
+      setTripOptOut(false);
+      const name = trip && ledger?.tags.find((tag) => tag.id === trip.tagId)?.name;
+      setLedgerStatus(name ? `Trip mode on. New entries will be tagged ${name}.` : 'Trip mode ended. New entries are no longer tagged automatically.');
+    }, 'Could not change trip mode.');
+  }
+
+  function openDay(day: string, categoryId?: string) {
+    setReviewFilter((current) => ({ ...current, day, categoryId }));
+    setLedgerView('ledger');
+    requestAnimationFrame(() => entriesHeading.current?.focus());
   }
 
   async function createTag(event: FormEvent<HTMLFormElement>) {
@@ -470,6 +650,9 @@ export function App({
       if (restored.backupVersion === 2 && restored.includedSections.includes('ledger')) {
         setLedger(await ledgerRepository.load());
         clearEntry();
+        setSplitting(undefined);
+        setPendingSplitUndo(undefined);
+        setReviewFilter(emptyReviewFilter);
         setEntryCategory('');
         setEntryType('expense');
         setEntryDate(today);
@@ -492,6 +675,50 @@ export function App({
 
   const filteredCategories = ledger?.categories.filter((category) => category.kind === (entryType === 'income' ? 'income' : 'expense') &&
     (!category.archived || (editing && category.id === editing.categoryId))) ?? [];
+  const quickCategories = ledger && entryType !== 'transfer'
+    ? frequentCategories(ledger, entryType === 'income' ? 'income' : 'expense').filter((category) => filteredCategories.includes(category))
+    : [];
+  const filterParts = ledger ? [
+    reviewFilter.day && formatDay(reviewFilter.day),
+    reviewFilter.categoryId && ledger.categories.find((category) => category.id === reviewFilter.categoryId)?.name,
+    reviewFilter.tagIds.length > 0 && `tagged ${reviewFilter.tagIds.map((id) => ledger.tags.find((tag) => tag.id === id)?.name).join(reviewFilter.tagMode === 'all' ? ' and ' : ' or ')}`,
+    reviewFilter.excludeTagIds.length > 0 && `without ${reviewFilter.excludeTagIds.map((id) => ledger.tags.find((tag) => tag.id === id)?.name).join(', ')}`,
+  ].filter(Boolean) : [];
+  const yearMode = ledgerView === 'year';
+  const tagCreator = <details className="tag-creator">
+    <summary>Create a tag</summary>
+    <form className="tag-form" onSubmit={(event) => void createTag(event)}>
+      <label htmlFor="tag-name">Tag name
+        <input id="tag-name" maxLength={80} required value={tagName} disabled={ledgerBusy}
+          onChange={(event) => setTagName(event.target.value)} />
+      </label>
+      <label htmlFor="tag-kind">Kind
+        <select id="tag-kind" value={tagKind} disabled={ledgerBusy} aria-describedby="tag-kind-help" onChange={(event) => {
+          const next = event.target.value === 'trip' ? 'trip' : 'general';
+          setTagKind(next);
+          if (next === 'general') { setShowTripDates(false); setTagStartDate(''); setTagEndDate(''); }
+        }}>
+          <option value="general">General</option><option value="trip">Trip</option>
+        </select>
+      </label>
+      <p className="field-help tag-kind-help" id="tag-kind-help">Tags add context across categories, such as a project or vehicle. Choose Trip to group travel spending; a trip can also record when you traveled.</p>
+      {tagKind === 'trip' && <fieldset className="trip-date-options">
+        <legend className="visually-hidden">Trip dates</legend>
+        <label className="check-label"><input type="checkbox" checked={showTripDates} disabled={ledgerBusy}
+          aria-describedby="trip-date-help" onChange={(event) => {
+            setShowTripDates(event.target.checked);
+            if (!event.target.checked) { setTagStartDate(''); setTagEndDate(''); }
+          }} /> Add trip dates (optional)</label>
+        <p className="field-help" id="trip-date-help">Dates are a reminder of when you traveled. They do not limit which entries you can tag: a flight booked before the trip can still use this tag.</p>
+        {showTripDates && <div className="trip-date-fields">
+          <label htmlFor="tag-start">Start date<input id="tag-start" type="date" disabled={ledgerBusy} value={tagStartDate} aria-describedby="trip-date-help" onChange={(event) => setTagStartDate(event.target.value)} /></label>
+          <label htmlFor="tag-end">End date<input id="tag-end" type="date" disabled={ledgerBusy} value={tagEndDate} min={tagStartDate || undefined} aria-describedby="trip-date-help" onChange={(event) => setTagEndDate(event.target.value)} /></label>
+        </div>}
+      </fieldset>}
+      {tagError && <p className="error tag-error" role="alert">{tagError}</p>}
+      <button type="submit" disabled={ledgerBusy || !tagName.trim()}>Create tag</button>
+    </form>
+  </details>;
   const workspaceContent = workspace === 'bookkeeping' && (
       <section className="bookkeeping" hidden={page !== 'workspace'} aria-labelledby="bookkeeping-title">
         <div className="ledger-heading">
@@ -499,39 +726,66 @@ export function App({
             <h1 id="bookkeeping-title">Bookkeeping</h1>
             <p>Record purchases and income manually. No accounts or bank connection required.</p>
           </div>
-          <div className="month-navigation" role="group" aria-label="Ledger month">
+        </div>
+        <div className="ledger-toolbar">
+          {yearMode ? <div className="month-navigation" role="group" aria-label="Ledger year">
+            <button type="button" className="secondary" aria-label="Previous year" onClick={() => setSelectedMonth((month) => shiftMonth(month, -12))}>‹</button>
+            <strong className="year-label">{selectedMonth.slice(0, 4)}</strong>
+            <button type="button" className="secondary" aria-label="Next year" onClick={() => setSelectedMonth((month) => shiftMonth(month, 12))}>›</button>
+          </div> : <div className="month-navigation" role="group" aria-label="Ledger month">
             <button type="button" className="secondary" aria-label="Previous month" onClick={() => setSelectedMonth((month) => shiftMonth(month, -1))}>‹</button>
             <label htmlFor="ledger-month" className="visually-hidden">Month</label>
             <input id="ledger-month" type="month" value={selectedMonth} onChange={(event) => {
               if (/^\d{4}-(0[1-9]|1[0-2])$/.test(event.target.value)) setSelectedMonth(event.target.value);
             }} />
             <button type="button" className="secondary" aria-label="Next month" onClick={() => setSelectedMonth((month) => shiftMonth(month, 1))}>›</button>
+          </div>}
+          <div className="view-switch" role="group" aria-label="Bookkeeping view">
+            {(['ledger', 'calendar', 'year'] as const).map((view) => <button key={view} type="button" aria-pressed={ledgerView === view}
+              onClick={() => setLedgerView(view)}>{view === 'ledger' ? 'Ledger' : view === 'calendar' ? 'Calendar' : 'Year'}</button>)}
           </div>
         </div>
-        {totals && ledger && <dl className="ledger-totals" aria-label={`${formatMonth(selectedMonth)} recorded totals`}>
+        {totals && ledger && !yearMode && <dl className="ledger-totals" aria-label={`${formatMonth(selectedMonth)} recorded totals`}>
           <div><dt>Recorded income</dt><dd>{formatCash(totals.incomeCents)}</dd></div>
-          <div><dt>Net expenses</dt><dd>{formatCash(totals.netExpenseCents)}</dd></div>
-          <div><dt>Recorded net</dt><dd>{formatCash(totals.recordedNetCents)}</dd></div>
+          <div><dt>Net expenses</dt><dd>{formatSigned(totals.netExpenseCents)}</dd></div>
+          <div className={totals.recordedNetCents < 0 ? 'negative' : undefined}><dt>Recorded net</dt><dd>{formatSigned(totals.recordedNetCents)}</dd></div>
         </dl>}
-        {needsIncomeConfirmation && <div className="ledger-notice">
+        {needsIncomeConfirmation && !yearMode && <div className="ledger-notice">
           <p>Income unconfirmed for {formatMonth(selectedMonth)}. Recorded outflows are not an estimate of safe spending.</p>
           <button type="button" className="secondary" disabled={ledgerBusy} onClick={() => void confirmNoIncome()}>Confirm zero income this month</button>
         </div>}
-        {zeroIncomeConfirmed && monthTransactions.length > 0 && !incomeRecorded && <p className="field-help">Income confirmed as zero for this month.</p>}
+        {zeroIncomeConfirmed && monthTransactions.length > 0 && !incomeRecorded && !yearMode && <p className="field-help">Income confirmed as zero for this month.</p>}
         {ledgerStatus && <p role="status" className="ledger-status">{ledgerStatus}</p>}
         {(ledgerError || totalsResult.error) && <p role="alert" className="error">{ledgerError || totalsResult.error}</p>}
         {ledgerLoading ? <p role="status">Opening your local ledger…</p> : ledgerError && !ledger ? <section className="ledger-recovery">
           <h2>Ledger unavailable</h2>
           <p>Do not enter replacement data while saved records cannot be read. Use Backup &amp; settings to inspect a backup, or close other tabs and retry.</p>
         </section> : ledger && <>
-          <div className="ledger-layout">
+          {ledgerView === 'year' && <LedgerYear ledger={ledger} year={selectedMonth.slice(0, 4)} today={today} onOpenMonth={(month) => {
+            setSelectedMonth(month);
+            setReviewFilter((current) => ({ ...current, day: undefined }));
+            setLedgerView('ledger');
+            requestAnimationFrame(() => entriesHeading.current?.focus());
+          }} />}
+          {ledgerView !== 'year' && <div className="ledger-layout">
+            <div className="ledger-main">
+            {ledgerView === 'calendar' ? <LedgerCalendar ledger={ledger} month={selectedMonth}
+              tagFilter={{ tagIds: reviewFilter.tagIds, tagMode: reviewFilter.tagMode, excludeTagIds: reviewFilter.excludeTagIds }}
+              onOpenDay={openDay} /> : <>
+            {splitting ? <SplitEditor key={splitting.id} ledger={ledger} original={splitting} busy={ledgerBusy}
+              onCancel={() => { setSplitting(undefined); requestAnimationFrame(() => entriesHeading.current?.focus()); }}
+              onSave={(parts, amounts) => saveSplit(splitting, parts, amounts)} /> :
             <section className="ledger-capture" aria-labelledby="capture-title">
               <h2 id="capture-title">{editing ? 'Edit entry' : 'New entry'}</h2>
+              {tripTag && !editing && tripAppliesTo(activeTrip, entryDate) && entryType !== 'transfer' && <p className="trip-banner">
+                Trip mode: {tripTagApplies ? `this entry will be tagged ${tripTag.name}.` : `${tripTag.name} is unticked for this entry.`}
+              </p>}
               <form className="ledger-form" onSubmit={(event) => void saveEntry(event)}>
                 <label htmlFor="entry-amount">Amount (USD)
                   <input id="entry-amount" ref={amountInput} inputMode="decimal" autoComplete="off" required
                     value={entryAmount} onChange={(event) => { setEntryAmount(event.target.value); markLedgerDraft(); }}
-                    aria-describedby="entry-amount-help" disabled={ledgerBusy} />
+                    aria-describedby="entry-amount-help entry-amount-total" disabled={ledgerBusy} />
+                  <span id="entry-amount-total" className="amount-total" aria-live="polite">{amountTotal ? `Total ${formatCash(parseCash(amountTotal))}` : ''}</span>
                 </label>
                 <label htmlFor="entry-type">Type
                   <select id="entry-type" value={entryType} disabled={ledgerBusy} onChange={(event) => {
@@ -555,15 +809,20 @@ export function App({
                   <input id="entry-date" type="date" required value={entryDate} disabled={ledgerBusy}
                     onChange={(event) => { setEntryDate(event.target.value); markLedgerDraft(); }} />
                 </label>
+                {quickCategories.length > 1 && <div className="quick-categories" role="group" aria-label="Frequent categories">
+                  {quickCategories.map((category) => <button key={category.id} type="button" className="chip" disabled={ledgerBusy}
+                    aria-pressed={entryCategory === category.id} onClick={() => { setEntryCategory(category.id); markLedgerDraft(); }}>{category.name}</button>)}
+                </div>}
                 <label htmlFor="entry-note">Description (optional)
                   <input id="entry-note" maxLength={200} value={entryNote} disabled={ledgerBusy}
                     onChange={(event) => { setEntryNote(event.target.value); markLedgerDraft(); }} />
                 </label>
-                {entryType !== 'transfer' && ledger.tags.filter((tag) => !tag.archived).length > 0 && <fieldset className="ledger-tags">
+                {entryType !== 'transfer' && ledger.tags.filter((tag) => !tag.archived || entryTags.includes(tag.id)).length > 0 && <fieldset className="ledger-tags">
                   <legend>Tags (optional)</legend>
-                  {ledger.tags.filter((tag) => !tag.archived).map((tag) => <label key={tag.id} className="check-label">
-                    <input type="checkbox" checked={entryTags.includes(tag.id)} disabled={ledgerBusy}
+                  {ledger.tags.filter((tag) => !tag.archived || entryTags.includes(tag.id)).map((tag) => <label key={tag.id} className="check-label">
+                    <input type="checkbox" checked={effectiveTags.includes(tag.id)} disabled={ledgerBusy}
                       onChange={(event) => {
+                        if (tripTag?.id === tag.id && !editing) setTripOptOut(!event.target.checked);
                         setEntryTags((current) => event.target.checked
                           ? [...current, tag.id] : current.filter((id) => id !== tag.id));
                         markLedgerDraft();
@@ -571,7 +830,7 @@ export function App({
                     <span>{tag.name}</span>
                   </label>)}
                 </fieldset>}
-                <p className="field-help"><span id="entry-amount-help">Enter a positive amount. The app records cents exactly.</span> Transfers do not change spending totals.</p>
+                <p className="field-help"><span id="entry-amount-help">Enter a positive amount, or add several with +, for example 12.50+8.75. Cents are recorded exactly.</span> Transfers do not change spending totals. A combined daily total cannot later show a trip portion unless you split it.</p>
                 <div className="actions">
                   <button type="submit" disabled={ledgerBusy || !entryAmount || (entryType !== 'transfer' && !entryCategory)}>
                     {ledgerBusy ? 'Saving…' : editing ? 'Save changes' : 'Save entry'}
@@ -584,49 +843,23 @@ export function App({
                     }}>Clear draft</button>}
                 </div>
               </form>
-              <details className="tag-creator">
-                <summary>Create a tag</summary>
-                <form className="tag-form" onSubmit={(event) => void createTag(event)}>
-                  <label htmlFor="tag-name">Tag name
-                    <input id="tag-name" maxLength={80} required value={tagName} disabled={ledgerBusy}
-                      onChange={(event) => setTagName(event.target.value)} />
-                  </label>
-                  <label htmlFor="tag-kind">Kind
-                    <select id="tag-kind" value={tagKind} disabled={ledgerBusy} aria-describedby="tag-kind-help" onChange={(event) => {
-                      const next = event.target.value === 'trip' ? 'trip' : 'general';
-                      setTagKind(next);
-                      if (next === 'general') { setShowTripDates(false); setTagStartDate(''); setTagEndDate(''); }
-                    }}>
-                      <option value="general">General</option><option value="trip">Trip</option>
-                    </select>
-                  </label>
-                  <p className="field-help tag-kind-help" id="tag-kind-help">Tags add context across categories, such as a project or vehicle. Choose Trip to group travel spending; a trip can also record when you traveled.</p>
-                  {tagKind === 'trip' && <fieldset className="trip-date-options">
-                    <legend className="visually-hidden">Trip dates</legend>
-                    <label className="check-label"><input type="checkbox" checked={showTripDates} disabled={ledgerBusy}
-                      aria-describedby="trip-date-help" onChange={(event) => {
-                        setShowTripDates(event.target.checked);
-                        if (!event.target.checked) { setTagStartDate(''); setTagEndDate(''); }
-                      }} /> Add trip dates (optional)</label>
-                    <p className="field-help" id="trip-date-help">Dates are a reminder of when you traveled. They do not limit which entries you can tag: a flight booked before the trip can still use this tag.</p>
-                    {showTripDates && <div className="trip-date-fields">
-                      <label htmlFor="tag-start">Start date<input id="tag-start" type="date" disabled={ledgerBusy} value={tagStartDate} aria-describedby="trip-date-help" onChange={(event) => setTagStartDate(event.target.value)} /></label>
-                      <label htmlFor="tag-end">End date<input id="tag-end" type="date" disabled={ledgerBusy} value={tagEndDate} min={tagStartDate || undefined} aria-describedby="trip-date-help" onChange={(event) => setTagEndDate(event.target.value)} /></label>
-                    </div>}
-                  </fieldset>}
-                  {tagError && <p className="error tag-error" role="alert">{tagError}</p>}
-                  <button type="submit" disabled={ledgerBusy || !tagName.trim()}>Create tag</button>
-                </form>
-              </details>
-            </section>
+            </section>}
             <section className="ledger-entries" aria-labelledby="entries-title">
-              <h2 id="entries-title">{formatMonth(selectedMonth)} entries</h2>
+              <h2 id="entries-title" ref={entriesHeading} tabIndex={-1}>{reviewFilter.day ? `${formatDay(reviewFilter.day)} entries` : `${formatMonth(selectedMonth)} entries`}</h2>
+              {filterActive && <div className="filter-summary" role="status">
+                <p>Showing {visibleTransactions.length} of {monthTransactions.length} entries · {filterParts.join(' · ')}.
+                  {' '}Filtered net expenses <strong>{formatSigned(visibleSummary.netExpenseCents)}</strong>
+                  {visibleSummary.incomeCents > 0 && <>, income <strong>{formatCash(visibleSummary.incomeCents)}</strong></>}. Month totals above are unchanged.</p>
+                <button type="button" className="text-button" onClick={() => setReviewFilter(emptyReviewFilter)}>Clear filters</button>
+              </div>}
               {savedMonthLink && <p className="ledger-status">Saved to another month. <button type="button" className="text-button"
                 onClick={() => { setSelectedMonth(savedMonthLink); setSavedMonthLink(''); }}>View {formatMonth(savedMonthLink)}</button></p>}
               {pendingUndo && <p role="status" className="ledger-status">Entry deleted. <button type="button" className="text-button" disabled={ledgerBusy}
                 onClick={() => void undoDelete()}>Undo</button></p>}
-              {monthTransactions.length === 0 ? <p className="empty-state">No records for this month.</p> : <ul className="ledger-list">
-                {monthTransactions.map((transaction) => {
+              {pendingSplitUndo && <p role="status" className="ledger-status">Entry split. <button type="button" className="text-button" disabled={ledgerBusy}
+                onClick={undoSplit}>Undo split</button></p>}
+              {visibleTransactions.length === 0 ? <p className="empty-state">{filterActive ? 'No entries match these filters.' : 'No records for this month.'}</p> : <ul className="ledger-list" aria-labelledby="entries-title">
+                {visibleTransactions.map((transaction) => {
                   const label = transactionLabel(transaction, ledger);
                   const category = ledger.categories.find((item) => item.id === transaction.categoryId);
                   const tags = transaction.tagIds.map((id) => ledger.tags.find((tag) => tag.id === id)?.name).filter(Boolean);
@@ -634,14 +867,18 @@ export function App({
                     <time dateTime={transaction.localDate}>{transaction.localDate.slice(5)}</time>
                     <div className="ledger-description">
                       <strong>{label}</strong>
-                      <span>{category?.name ?? (transaction.type === 'transfer' ? 'Transfer' : '')}{tags.length ? ` · ${tags.join(', ')}` : ''}</span>
+                      <span>{category?.name ?? (transaction.type === 'transfer' ? 'Transfer' : '')}{tags.length ? ` · ${tags.join(', ')}` : ''}{transaction.splitGroupId ? ' · Split' : ''}</span>
                     </div>
                     <strong className={`ledger-amount${transaction.type === 'income' || transaction.type === 'refund' ? ' positive' : ''}`}>
                       {signFor(transaction)}{formatCash(parseCash(transaction.amount))}
                     </strong>
                     <div className="row-actions">
                       <button type="button" className="secondary" disabled={ledgerBusy} aria-label={`Edit ${label}`}
-                        onClick={() => editEntry(transaction)}>Edit</button>
+                        onClick={() => { setSplitting(undefined); editEntry(transaction); }}>Edit</button>
+                      <button type="button" className="secondary" disabled={ledgerBusy} aria-label={`Repeat ${label}`}
+                        onClick={() => repeatEntry(transaction)}>Repeat</button>
+                      {transaction.type !== 'transfer' && <button type="button" className="secondary" disabled={ledgerBusy} aria-label={`Split ${label}`}
+                        onClick={() => { clearEntry(); setSplitting(transaction); }}>Split</button>}
                       <button type="button" className="secondary" disabled={ledgerBusy} aria-label={`Delete ${label}`}
                         onClick={() => void deleteEntry(transaction)}>Delete</button>
                     </div>
@@ -649,7 +886,12 @@ export function App({
                 })}
               </ul>}
             </section>
-          </div>
+            </>}
+            </div>
+            <LedgerReviewPanel ledger={ledger} month={selectedMonth} today={today} filter={reviewFilter} busy={ledgerBusy}
+              activeTrip={activeTrip} onFilterChange={setReviewFilter} onStartTrip={setActiveTrip} onEndTrip={() => setActiveTrip(undefined)}
+              tagCreator={tagCreator} />
+          </div>}
           <p className="field-help">Recorded net is income minus expenses after refunds. It is not a bank balance or a prediction.</p>
         </>}
       </section>
@@ -757,6 +999,7 @@ export function App({
             }}>Cancel import</button>
           </div>
         </section>}
+        {ledger && <LedgerManagement ledger={ledger} busy={ledgerBusy} onSaveCategory={saveCategory} onSaveTag={saveTag} onDeleteTag={deleteTag} />}
       </section>}
       <div className="settings-page" hidden={!settingsOpen}>
         <OfflineSupport busy={ledgerBusy || planBusy} hasUnsavedWork={ledgerHasDraft || tagHasDraft || planHasDrafts} />

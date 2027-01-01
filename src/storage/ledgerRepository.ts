@@ -1,8 +1,12 @@
 import {
-  validateLedgerDataset, preferenceSchema, tagSchema, transactionSchema,
-  type LedgerDataset, type LedgerPreference, type LedgerTag, type LedgerTransaction, type NewLedgerTransaction,
+  categorySchema, validateLedgerDataset, preferenceSchema, tagSchema, transactionSchema,
+  type LedgerCategory, type LedgerDataset, type LedgerPreference, type LedgerTag, type LedgerTransaction, type NewLedgerTransaction,
 } from '../domain/ledger';
+import { ACTIVE_TRIP_KEY } from '../domain/ledgerReview';
 import { connectDatabase, StorageError } from './database';
+
+export interface TransactionRemoval { id: string; revision: number }
+export type TransactionAddition = NewLedgerTransaction & { revision?: number };
 
 export interface LedgerRepository {
   load(): Promise<LedgerDataset>;
@@ -10,17 +14,55 @@ export interface LedgerRepository {
   updateTransaction(transaction: LedgerTransaction): Promise<LedgerTransaction>;
   deleteTransaction(id: string, revision: number): Promise<LedgerTransaction>;
   restoreTransaction(transaction: LedgerTransaction): Promise<LedgerTransaction>;
+  /** Atomically removes rows at their expected revisions and adds replacements, e.g. for splits and their undo. */
+  replaceTransactions(removals: TransactionRemoval[], additions: TransactionAddition[]): Promise<{ removed: LedgerTransaction[]; added: LedgerTransaction[] }>;
   createTag(tag: LedgerTag): Promise<LedgerTag>;
+  saveTag(tag: LedgerTag): Promise<LedgerTag>;
+  /** Permanently deletes a tag and removes it from every entry in one write; amounts and totals are unchanged. */
+  deleteTag(tagId: string): Promise<{ untaggedEntries: number }>;
+  saveCategory(category: LedgerCategory): Promise<LedgerCategory>;
   savePreference(preference: LedgerPreference): Promise<void>;
   takeLegacyPlanLanding(): Promise<boolean>;
   replaceDataset(dataset: LedgerDataset): Promise<void>;
 }
+
+const sameName = (first: string, second: string) => first.trim().toLocaleLowerCase() === second.trim().toLocaleLowerCase();
 
 export function createLedgerRepository(databaseName = 'wealthflow', now: () => Date = () => new Date()): LedgerRepository {
   let observedGeneration: number | undefined;
 
   async function hasLinkedRefunds(store: { getAll(): Promise<LedgerTransaction[]> }, expenseId: string) {
     return (await store.getAll()).some((entry) => entry.originalExpenseId === expenseId);
+  }
+
+  async function checkGeneration(marker: { value: unknown } | undefined, action: string) {
+    if (!marker || typeof marker.value !== 'number') throw new StorageError('Ledger generation marker is missing. Saved records were not changed.');
+    if (observedGeneration === undefined) observedGeneration = marker.value;
+    if (observedGeneration !== marker.value) {
+      throw new StorageError(`The ledger was restored in another tab. Reload it before ${action}; your draft is still available.`);
+    }
+  }
+
+  async function saveTag(tag: LedgerTag, mode: 'create' | 'update') {
+    const validated = tagSchema.parse(tag);
+    const database = await connectDatabase(databaseName);
+    try {
+      const transaction = database.transaction(['tags', 'metadata'], 'readwrite');
+      const store = transaction.objectStore('tags');
+      await checkGeneration(await transaction.objectStore('metadata').get('generation'), 'saving');
+      const all = await store.getAll();
+      const existing = all.find((entry) => entry.id === validated.id);
+      if (mode === 'create' && existing) throw new StorageError('This tag already exists. Reload the ledger before saving.');
+      if (mode === 'update' && !existing) throw new StorageError('This tag no longer exists. Reload the ledger.');
+      // Only a new or changed name must be unique, so older duplicates can still be archived or restored.
+      if ((!existing || !sameName(existing.name, validated.name)) &&
+          all.some((entry) => entry.id !== validated.id && sameName(entry.name, validated.name))) {
+        throw new StorageError(`A tag named ${validated.name} already exists.`);
+      }
+      await store.put(validated);
+      await transaction.done;
+      return validated;
+    } finally { database.close(); }
   }
 
   async function load() {
@@ -84,7 +126,8 @@ export function createLedgerRepository(databaseName = 'wealthflow', now: () => D
           (await transactionStore.get(parsed.originalExpenseId))?.type !== 'expense') {
         throw new StorageError('The linked expense no longer exists. Reload the ledger and try again.');
       }
-      if (mode === 'update' && existing?.type === 'expense' && parsed.type !== 'expense' &&
+
+      if (mode === 'update' && existing?.type === 'expense' && parsed.type !== 'expense' &&
           await hasLinkedRefunds(transactionStore, parsed.id)) {
         throw new StorageError('Refunds are linked to this expense. Keep it as an expense, or change those refunds first.');
       }
@@ -132,21 +175,107 @@ export function createLedgerRepository(databaseName = 'wealthflow', now: () => D
       } finally { database.close(); }
     },
     restoreTransaction: (transaction) => writeTransaction(transaction, 'restore'),
-    async createTag(tag) {
-      const validated = tagSchema.parse(tag);
+    async replaceTransactions(removals, additions) {
       const database = await connectDatabase(databaseName);
       try {
-        const transaction = database.transaction(['tags', 'metadata'], 'readwrite');
-        const marker = await transaction.objectStore('metadata').get('generation');
-        if (!marker || typeof marker.value !== 'number') throw new StorageError('Ledger generation marker is missing. Saved records were not changed.');
-        if (observedGeneration === undefined) observedGeneration = marker.value;
-        if (observedGeneration !== marker.value) {
-          throw new StorageError('The ledger was restored in another tab. Reload it before saving; your draft is still available.');
+        const transaction = database.transaction(['transactions', 'categories', 'tags', 'metadata'], 'readwrite');
+        const store = transaction.objectStore('transactions');
+        await checkGeneration(await transaction.objectStore('metadata').get('generation'), 'changing entries');
+        const removed: LedgerTransaction[] = [];
+        for (const removal of removals) {
+          const existing = await store.get(removal.id);
+          if (!existing || existing.revision !== removal.revision) {
+            throw new StorageError('An entry changed in another tab. Reload before trying again; nothing was changed.');
+          }
+          removed.push(existing);
         }
-        if (await transaction.objectStore('tags').get(validated.id)) {
-          throw new StorageError('This tag already exists. Reload the ledger before saving.');
+        const removedIds = new Set(removed.map((entry) => entry.id));
+        const addedIds = new Set(additions.map((entry) => entry.id));
+        const remaining = (await store.getAll()).filter((entry) => !removedIds.has(entry.id));
+        for (const entry of remaining) {
+          if (entry.originalExpenseId && removedIds.has(entry.originalExpenseId) && !addedIds.has(entry.originalExpenseId)) {
+            throw new StorageError('Refunds are linked to this expense. Change those refunds first; nothing was changed.');
+          }
         }
-        await transaction.objectStore('tags').add(validated);
+        // Rows being replaced may keep an archived category they already used.
+        const inheritedCategories = new Set(removed.map((entry) => entry.categoryId).filter(Boolean));
+        const added: LedgerTransaction[] = [];
+        for (const addition of additions) {
+          const saved = transactionSchema.parse({ ...addition, revision: (addition.revision ?? 0) + 1 });
+          if (!removedIds.has(saved.id) && await store.get(saved.id)) throw new StorageError('This entry already exists. Reload the ledger.');
+          if (saved.type !== 'transfer') {
+            const category = await transaction.objectStore('categories').get(saved.categoryId!);
+            if (!category || category.kind !== (saved.type === 'income' ? 'income' : 'expense')) {
+              throw new StorageError('Choose an existing category matching this entry type.');
+            }
+            if (category.archived && !inheritedCategories.has(category.id)) {
+              throw new StorageError('Restore this archived category before assigning it to a new entry.');
+            }
+          }
+          for (const tagId of saved.tagIds) {
+            if (!await transaction.objectStore('tags').get(tagId)) throw new StorageError('A selected tag no longer exists. Reload the ledger and try again.');
+          }
+          if (saved.originalExpenseId !== undefined) {
+            const target = additions.find((entry) => entry.id === saved.originalExpenseId) ??
+              remaining.find((entry) => entry.id === saved.originalExpenseId);
+            if (target?.type !== 'expense') throw new StorageError('The linked expense no longer exists. Reload the ledger and try again.');
+          }
+          added.push(saved);
+        }
+        for (const entry of removed) await store.delete(entry.id);
+        for (const entry of added) await store.put(entry);
+        await transaction.done;
+        return { removed, added };
+      } catch (cause) {
+        if (cause instanceof DOMException && cause.name === 'QuotaExceededError') {
+          throw new StorageError('Local storage is full. Nothing was changed; export a backup before retrying.');
+        }
+        throw cause;
+      } finally { database.close(); }
+    },
+    createTag: (tag) => saveTag(tag, 'create'),
+    saveTag: (tag) => saveTag(tag, 'update'),
+    async deleteTag(tagId) {
+      const database = await connectDatabase(databaseName);
+      try {
+        const transaction = database.transaction(['tags', 'transactions', 'preferences', 'metadata'], 'readwrite');
+        await checkGeneration(await transaction.objectStore('metadata').get('generation'), 'deleting tags');
+        const tags = transaction.objectStore('tags');
+        if (!await tags.get(tagId)) throw new StorageError('This tag no longer exists. Reload the ledger.');
+        const entries = transaction.objectStore('transactions');
+        const tagged = (await entries.getAll()).filter((entry) => entry.tagIds.includes(tagId));
+        const updatedAt = now().toISOString();
+        for (const entry of tagged) {
+          await entries.put(transactionSchema.parse({
+            ...entry, tagIds: entry.tagIds.filter((id) => id !== tagId), revision: entry.revision + 1, updatedAt,
+          }));
+        }
+        const preferences = transaction.objectStore('preferences');
+        const trip = await preferences.get(ACTIVE_TRIP_KEY);
+        if (trip?.value.split('|')[0] === tagId) await preferences.delete(ACTIVE_TRIP_KEY);
+        await tags.delete(tagId);
+        await transaction.done;
+        return { untaggedEntries: tagged.length };
+      } finally { database.close(); }
+    },
+    async saveCategory(category) {
+      const validated = categorySchema.parse(category);
+      const database = await connectDatabase(databaseName);
+      try {
+        const transaction = database.transaction(['categories', 'metadata'], 'readwrite');
+        const store = transaction.objectStore('categories');
+        await checkGeneration(await transaction.objectStore('metadata').get('generation'), 'changing categories');
+        const all = await store.getAll();
+        const existing = all.find((entry) => entry.id === validated.id);
+        if (existing && existing.kind !== validated.kind) throw new StorageError('A category cannot switch between income and expense.');
+        if ((!existing || !sameName(existing.name, validated.name)) &&
+            all.some((entry) => entry.id !== validated.id && entry.kind === validated.kind && sameName(entry.name, validated.name))) {
+          throw new StorageError(`Another ${validated.kind} category is already named ${validated.name}.`);
+        }
+        if (validated.archived && !all.some((entry) => entry.id !== validated.id && entry.kind === validated.kind && !entry.archived)) {
+          throw new StorageError(`Keep at least one active ${validated.kind} category.`);
+        }
+        await store.put(validated);
         await transaction.done;
         return validated;
       } finally { database.close(); }
