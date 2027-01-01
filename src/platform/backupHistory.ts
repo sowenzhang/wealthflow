@@ -27,7 +27,13 @@ export function readBackupHistory(databaseName: string): BackupHistoryRecords {
 }
 
 export function writeBackupHistory(databaseName: string, value: BackupHistory) {
-  const records = readBackupHistory(databaseName);
+  let records: BackupHistoryRecords;
+  try {
+    records = readBackupHistory(databaseName);
+  } catch {
+    // A new export can replace unreadable metadata without changing financial records.
+    records = {};
+  }
   records[value.result] = value;
   window.localStorage.setItem(backupHistoryKey(databaseName), JSON.stringify(records));
 }
