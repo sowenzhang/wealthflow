@@ -17,7 +17,7 @@ export const EVENT_LABELS: Record<string, string> = {
   'navigate.page': 'Open a page',
   'navigate.ledger-view': 'Change Bookkeeping view',
   'navigate.planning-tab': 'Change Planning section',
-  'navigate.flow-mode': 'Change Wealth Flow view',
+  'navigate.flow-mode': 'Change Flow view',
   'ledger.load': 'Open the ledger',
   'entry.add': 'Add an entry',
   'entry.edit': 'Edit an entry',

@@ -33,6 +33,13 @@ describe('activity log privacy', () => {
     expect(describeFailure({ amount: 5 })).toEqual({ level: 'error', error: { name: 'object', message: 'A non-error value was thrown.' } });
   });
 
+  it('hides names in any letter case and dates, and never throws while describing a failure', () => {
+    expect(redact('SYNTHETIC FUND starts 2027-03-01 in 2027-03', ['Synthetic fund'])).toBe('[name] starts [date] in [month]');
+    const hostile = new Error('x');
+    Object.defineProperty(hostile, 'message', { get() { throw new Error('boom'); } });
+    expect(() => describeFailure(hostile)).not.toThrow();
+  });
+
   it('writes one JSON line per entry, oldest first, without internal keys', () => {
     const entries: ActivityEntry[] = [
       { seq: 2, at: '2027-01-02T00:00:00.000Z', day: '2027-01-02', level: 'action', event: 'entry.delete' },
@@ -78,5 +85,26 @@ describe('activity log retention', () => {
     expect(await log.list()).toEqual([]);
     expect(await createActivityLog(name).retention()).toBe(0);
     await expect(log.setRetention(5 as never)).rejects.toThrow(RangeError);
+  });
+
+  it('honours Off chosen in another tab on the next write', async () => {
+    const name = crypto.randomUUID();
+    const first = createActivityLog(name);
+    const second = createActivityLog(name);
+    first.action('entry.add');
+    await first.flush();
+    await second.setRetention(0);
+    first.action('entry.delete');
+    await first.flush();
+    expect(await first.list()).toEqual([]);
+  });
+
+  it('records crashes as errors with a stack even when the thrown error looks like a refusal', async () => {
+    const log = createActivityLog(crypto.randomUUID());
+    log.failure('app.crash', new PlanInputError('Enter an amount.'));
+    await log.flush();
+    const [entry] = await log.list();
+    expect(entry.level).toBe('error');
+    expect(entry.error?.stack).toBeTruthy();
   });
 });

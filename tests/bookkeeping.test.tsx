@@ -93,6 +93,25 @@ describe('account-free bookkeeping workspace', () => {
     expect(screen.queryByRole('button', { name: 'Clear draft' })).not.toBeInTheDocument();
   });
 
+  it('offers quick dates, drops a stale entry error on switching views, and returns to capture from the Bookkeeping tab', async () => {
+    const user = userEvent.setup();
+    render(<App repository={untouchedPlanningRepository()} ledgerRepository={createLedgerRepository(crypto.randomUUID())}
+      initialWorkspace="bookkeeping" today="2027-03-01" />);
+    await screen.findByLabelText('Amount (USD)');
+    await user.click(screen.getByRole('button', { name: 'Yesterday' }));
+    expect(screen.getByLabelText('Date')).toHaveValue('2027-02-28');
+    expect(screen.getByText(/Not today/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Today' }));
+    expect(screen.queryByText(/Not today/)).not.toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('Amount (USD)'), '-5{Enter}');
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Calendar' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Bookkeeping' }));
+    await waitFor(() => expect(screen.getByLabelText('Amount (USD)')).toHaveFocus());
+  });
+
   it('keeps hidden imported metadata when an entry is edited', async () => {
     const user = userEvent.setup();
     const repository = createLedgerRepository(crypto.randomUUID());

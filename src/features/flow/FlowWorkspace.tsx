@@ -71,10 +71,11 @@ export function FlowWorkspace({
     void planRepository.load().then((plan) => {
       if (!cancelled) setPlanState(plan ? { status: 'ready', plan } : { status: 'none' });
     }, (cause: unknown) => {
+      activity.failure('plan.load', cause, { view: 'flow' });
       if (!cancelled) setPlanState({ status: 'error', message: message(cause, 'Could not open the saved plan. Nothing was changed.') });
     });
     return () => { cancelled = true; };
-  }, [planRepository, planEpoch, visible]);
+  }, [planRepository, planEpoch, visible, activity]);
 
   useEffect(() => { setSelectedId(undefined); setOtherExpanded(false); }, [mode, month, plannedMonth]);
   useEffect(() => {
@@ -106,7 +107,9 @@ export function FlowWorkspace({
 
   function select(link: FlowLink) {
     focusDetail.current = true;
-    if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) returnFocus.current = document.activeElement;
+    const active = document.activeElement;
+    // Picking a member inside the open detail keeps the original trigger, because the member button unmounts.
+    if (active instanceof HTMLElement && active !== document.body && !active.closest('.flow-detail')) returnFocus.current = active;
     setSelectedId((current) => current === link.id ? undefined : link.id);
   }
 
@@ -188,13 +191,13 @@ export function FlowWorkspace({
     const rows = ledger.transactions.filter((transaction) => link.transactionIds.includes(transaction.id))
       .sort((first, second) => first.localDate.localeCompare(second.localDate));
     return <>
+      <p>{rows.length} {rows.length === 1 ? 'entry' : 'entries'} · {link.kind === 'net-refund' ? 'refunds exceed spending by' : link.kind === 'category' ? 'net spending' : 'total'} {formatCash(link.cents)}</p>
+      {link.categoryId && <div className="actions"><button type="button" className="secondary" onClick={() => onOpenLedger(month, link.categoryId)}>
+        {rows.length === 1 ? 'Open this entry in the ledger' : 'Open these entries in the ledger'}</button></div>}
       <ul className="flow-rows">{rows.map((transaction) => <li key={transaction.id}>
         <span>{formatDay(transaction.localDate)}</span><span>{transactionLabel(transaction, ledger)}</span>
         <span className="amount">{transaction.type === 'expense' ? '−' : '+'}{formatCash(parseCash(transaction.amount))}</span>
       </li>)}</ul>
-      <p>{rows.length} {rows.length === 1 ? 'entry' : 'entries'} · {link.kind === 'net-refund' ? 'refunds exceed spending by' : link.kind === 'category' ? 'net spending' : 'total'} {formatCash(link.cents)}</p>
-      {link.categoryId && <div className="actions"><button type="button" className="secondary" onClick={() => onOpenLedger(month, link.categoryId)}>
-        {rows.length === 1 ? 'Open this entry in the ledger' : 'Open these entries in the ledger'}</button></div>}
     </>;
   }
 
@@ -343,7 +346,7 @@ export function FlowWorkspace({
                 <section className="flow-accumulation" aria-labelledby="flow-accumulation-title">
                   <h2 id="flow-accumulation-title">Projected balances</h2>
                   <p className="field-help">What the plan’s savings destinations could accumulate by {formatDate(forecast.value.window.endDate)}.
-                    {' '}{forecast.value.mode === 'hypothetical' ? 'The dashed line is the contribution-only baseline; the solid line adds the hypothetical returns you entered.' : 'Contribution-only baseline. Turn on hypothetical returns in Planning settings to compare.'}
+                    {' '}{forecast.value.mode === 'hypothetical' ? 'Dashed lines show starting balance plus net contributions; solid lines add the hypothetical returns you entered.' : 'Contribution-only baseline. Turn on hypothetical returns in Planning settings to compare.'}
                     {' '}Actual net worth is not shown: it needs dated asset and liability balances, which Wealthflow does not record.</p>
                   <ProjectionChart plan={plan} forecast={forecast.value} />
                 </section>

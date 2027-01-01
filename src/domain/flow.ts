@@ -265,6 +265,20 @@ export function plannedFlow(input: Plan, forecast: Forecast, month: string): Pla
       cents: checkedCash(-difference), transactionIds: [], eventIds: [] });
   }
   const negative = new Map<string, NegativeCash>();
+  // A spendable balance carried below zero into this month is short from its first day, even if no event this month warns again.
+  if (window.startDate > forecast.window.startDate) {
+    const opening = new Map(plan.accounts.filter((account) => account.kind === 'spendable').map((account) => [account.accountId, BigInt(account.startingCashCents)]));
+    for (const event of forecast.events) {
+      if (event.date >= window.startDate) continue;
+      for (const posting of event.postings) {
+        const balance = opening.get(posting.accountId);
+        if (balance !== undefined) opening.set(posting.accountId, balance + BigInt(posting.deltaCents));
+      }
+    }
+    for (const [accountId, cents] of opening) {
+      if (cents < 0n) negative.set(accountId, { accountId, name: accountName(accountId), date: window.startDate, shortfallCents: checkedCash(-cents) });
+    }
+  }
   for (const warning of forecast.warnings) {
     if (warning.kind !== 'negative-cash' || warning.date < window.startDate || warning.date > window.endDate) continue;
     const previous = negative.get(warning.accountId);
@@ -312,7 +326,9 @@ export function reserveMonthOptions(dataset: LedgerDataset, today: string, limit
   for (const transaction of dataset.transactions) {
     const month = transaction.localDate.slice(0, 7);
     if (month >= current) continue;
-    months.set(month, [...(months.get(month) ?? []), transaction]);
+    const bucket = months.get(month);
+    if (bucket) bucket.push(transaction);
+    else months.set(month, [transaction]);
   }
   return [...months].sort(([first], [second]) => compareText(second, first)).slice(0, limit).map(([month, rows]) => {
     let net = 0n;

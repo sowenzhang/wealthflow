@@ -196,6 +196,18 @@ describe('planned flow (test G)', () => {
     reconciles(flow);
   });
 
+  it('carries a spendable balance that ended the previous month below zero into the next month', () => {
+    const plan = brokeragePlan();
+    plan.incomeSchedules = [];
+    plan.purchaseSchedules = [];
+    plan.transferSchedules[0] = { ...plan.transferSchedules[0], amountCents: 150000,
+      recurrence: { type: 'once', anchorDate: '2027-01-10', weekendPolicy: 'none' } };
+    const forecast = planForecast(plan);
+    expect(plannedFlow(plan, forecast, '2027-02').negativeCash).toEqual([
+      expect.objectContaining({ accountId: 'checking', date: '2027-02-01', shortfallCents: 50000 }),
+    ]);
+  });
+
   it('reads the existing synthetic plan without double counting and flags partial months', () => {
     const plan = syntheticPlan();
     const forecast = forecastPlan(plan, '2028-04-15', 'contributions-only');

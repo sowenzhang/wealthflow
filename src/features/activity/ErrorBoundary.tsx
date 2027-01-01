@@ -14,8 +14,16 @@ export class ErrorBoundary extends Component<{ children: ReactNode; resetKey: st
   }
 
   componentDidCatch(error: unknown, info: ErrorInfo) {
-    if (error instanceof Error && info.componentStack) error.stack = `${error.stack ?? ''}\nComponents:${info.componentStack}`;
-    this.props.onError(error);
+    let report = error;
+    try {
+      // A copy keeps the component path for troubleshooting without changing the original error.
+      if (error instanceof Error && info.componentStack) {
+        report = Object.assign(Object.create(Object.getPrototypeOf(error) as object) as Error, {
+          name: error.name, message: error.message, stack: `${error.stack ?? ''}\nComponents:${info.componentStack}`,
+        });
+      }
+    } catch { report = error; }
+    this.props.onError(report);
   }
 
   render() {

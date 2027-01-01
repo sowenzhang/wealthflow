@@ -104,17 +104,19 @@ export function PlanningWorkspace({
   useEffect(() => {
     let cancelled = false;
     async function load() {
+      let stage = 'read';
       try {
         const saved = await repository.load();
         const next = saved ?? initialPlan;
         if (cancelled) return;
+        stage = 'first save of an empty plan';
         if (!saved) await repository.save(next);
         if (!cancelled) {
           setPlan(next);
           setActiveTab(initialTab(next));
         }
       } catch (cause) {
-        activity.failure('plan.load', cause);
+        activity.failure('plan.load', cause, { stage });
         if (!cancelled) setError(cause instanceof StorageError ? cause.message :
           'Could not open local storage. Existing data has not been deliberately erased. Check browser storage permissions, reload, or restore a valid backup.');
       } finally { if (!cancelled) setLoading(false); }
@@ -169,7 +171,11 @@ export function PlanningWorkspace({
 
   async function savePlan(next: Plan, message: string) {
     const sections = changedSections(plan, next);
-    if (saving.current) throw new PlanInputError('A save is already in progress. Wait for it to finish.');
+    if (saving.current) {
+      const refusal = new PlanInputError('A save is already in progress. Wait for it to finish.');
+      activity.failure('plan.save', refusal, { sections });
+      throw refusal;
+    }
     const result = planSchema.safeParse(next);
     if (!result.success) {
       const issue = result.error.issues[0];

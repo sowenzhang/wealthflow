@@ -30,7 +30,10 @@ export function ReserveSnapshot({ ledger, today, plan, onOpenPlanning, planMessa
   const options = useMemo(() => reserveMonthOptions(ledger, today), [ledger, today]);
   // Selections follow the ledger: a month whose records were deleted, or that no longer adds up safely, drops out.
   const activeMonths = useMemo(() => months.filter((month) => options.some((option) => option.month === month && option.netExpenseCents !== undefined)), [months, options]);
-  const categories = ledger.categories.filter((category) => category.kind === 'expense' && (!category.archived || categoryIds.includes(category.id)))
+  // Archived categories stay selectable while earlier months hold their spending; this is a historical estimate, not a new assignment.
+  const usedEarlier = useMemo(() => new Set(ledger.transactions.filter((row) => row.localDate.slice(0, 7) < today.slice(0, 7) && row.categoryId)
+    .map((row) => row.categoryId)), [ledger, today]);
+  const categories = ledger.categories.filter((category) => category.kind === 'expense' && (!category.archived || usedEarlier.has(category.id) || categoryIds.includes(category.id)))
     .sort((first, second) => first.displayOrder - second.displayOrder);
   const estimate = useMemo(() => {
     if (!activeMonths.length || !categoryIds.length) return undefined;
@@ -78,7 +81,7 @@ export function ReserveSnapshot({ ledger, today, plan, onOpenPlanning, planMessa
         {categories.map((category) => <label key={category.id} className="check-label">
           <input type="checkbox" checked={categoryIds.includes(category.id)}
             onChange={(event) => setCategoryIds((list) => toggle(list, category.id, event.target.checked))} />
-          <span>{category.name}</span>
+          <span>{category.name}{category.archived ? ' (archived)' : ''}</span>
         </label>)}
       </fieldset>
     </div>}

@@ -12,7 +12,19 @@ function dayHeading(day: string) {
 }
 
 const time = (at: string) => new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit' });
-const detailText = (entry: ActivityEntry) => Object.entries(entry.detail ?? {}).map(([key, value]) => `${key}: ${String(value)}`).join(' · ');
+const words = (text: string) => text.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[-_]/g, ' ').toLowerCase();
+const place = (value: string | number | boolean) => { const text = words(String(value)); return text.charAt(0).toUpperCase() + text.slice(1); };
+const value = (item: string | number | boolean) => typeof item === 'boolean' ? (item ? 'yes' : 'no') : String(item);
+
+/** Plain-language details: navigation reads "Planning → Bookkeeping"; other keys become words. */
+function detailText(entry: ActivityEntry) {
+  const { to, from, ...rest } = entry.detail ?? {};
+  const parts: string[] = [];
+  if (to !== undefined) parts.push(from !== undefined ? `${place(from)} → ${place(to)}` : `To ${place(to)}`);
+  else if (from !== undefined) rest.from = from;
+  for (const [key, item] of Object.entries(rest)) parts.push(`${words(key)}: ${value(item)}`);
+  return parts.join(' · ');
+}
 
 /** The third-level log viewer, opened from Backup & settings. */
 export function ActivityLogPage({ onReturn }: { onReturn: () => void }) {
@@ -46,7 +58,11 @@ export function ActivityLogPage({ onReturn }: { onReturn: () => void }) {
     (filter === 'problems' ? entry.level !== 'action' : entry.level === 'action')) ?? [], [entries, filter]);
   const byDay = useMemo(() => {
     const groups = new Map<string, ActivityEntry[]>();
-    for (const entry of visible) groups.set(entry.day, [...(groups.get(entry.day) ?? []), entry]);
+    for (const entry of visible) {
+      const group = groups.get(entry.day);
+      if (group) group.push(entry);
+      else groups.set(entry.day, [entry]);
+    }
     return [...groups];
   }, [visible]);
 

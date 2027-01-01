@@ -1,4 +1,4 @@
-import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
+import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction } from 'idb';
 import { ZodError } from 'zod';
 import { PlanInputError } from '../domain/money';
 import { StorageError } from './database';
@@ -72,17 +72,19 @@ const AMOUNT = /(?:[-−]\s?)?[$€£¥]\s?[-−]?[\d,]+(?:\.\d+)?|[-−]?\b\d{1
 
 /**
  * Keeps a message readable for troubleshooting while removing private values: names the user typed
- * become “[name]”, quoted text becomes “…”, and amounts become their sign.
+ * become “[name]” (ignoring case), quoted text becomes “…”, dates become “[date]”, and amounts become
+ * their sign. Bare whole numbers are kept: Wealthflow's messages use them only for counts and limits.
  */
-export function redact(text: string, privateTerms: readonly string[] = []) {
+export function redact(text: string, privateTerms: readonly string[] = [], limit = 500) {
   let result = text;
-  for (const term of [...privateTerms].filter((item) => item.trim().length > 1).sort((first, second) => second.length - first.length)) {
-    result = result.split(term).join('[name]');
-  }
+  const terms = [...new Set(privateTerms.map((item) => item.trim()).filter((item) => item.length > 1))].sort((first, second) => second.length - first.length);
+  for (const term of terms) result = result.replace(new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '[name]');
   return result
     .replace(/[“"‘][^“”"‘’]{1,200}[”"’]/g, '“…”')
+    .replace(/\b\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z?)?\b/g, '[date]')
+    .replace(/\b\d{4}-\d{2}\b(?!-)/g, '[month]')
     .replace(AMOUNT, (match) => /[-−]/.test(match) ? '[negative number]' : '[positive number]')
-    .slice(0, 500);
+    .slice(0, limit);
 }
 
 /** Classes are checked directly because a production build renames them. */
@@ -90,24 +92,31 @@ function errorName(cause: Error | DOMException) {
   if (cause instanceof PlanInputError) return 'PlanInputError';
   if (cause instanceof StorageError) return 'StorageError';
   if (cause instanceof ZodError) return 'ZodError';
-  return cause.name || 'Error';
+  return /^[A-Za-z]{1,40}$/.test(cause.name) ? cause.name : 'Error';
 }
+
+const isRefusal = (cause: Error | DOMException) => cause instanceof PlanInputError || cause instanceof StorageError
+  || cause instanceof ZodError || cause.name === 'ConstraintError' || Object.getPrototypeOf(cause) === Error.prototype;
 
 /**
  * Keeps the reason for a failure with private values removed. Expected refusals (validation, conflicts,
- * duplicates) are warnings; anything else is an error and also keeps a shortened stack.
+ * duplicates, plain `Error` messages written for the user) are warnings; anything else — and anything
+ * reported as `unexpected`, such as an uncaught error or a crashed screen — is an error with a
+ * shortened stack. It never throws, even for unusual thrown values.
  */
-export function describeFailure(cause: unknown, privateTerms: readonly string[] = []): { level: ActivityLevel; error: NonNullable<ActivityEntry['error']> } {
-  if (cause instanceof Error || cause instanceof DOMException) {
-    const name = errorName(cause);
-    const message = redact(cause.message, privateTerms);
-    const expected = cause instanceof PlanInputError || cause instanceof StorageError || cause instanceof ZodError
-      || name === 'ConstraintError' || Object.getPrototypeOf(cause) === Error.prototype;
-    if (expected) return { level: 'warning', error: { name, message } };
-    const stack = cause.stack ? redact(cause.stack, privateTerms).slice(0, 2000) : undefined;
-    return { level: 'error', error: { name, message, ...(stack ? { stack } : {}) } };
+export function describeFailure(cause: unknown, privateTerms: readonly string[] = [], unexpected = false): { level: ActivityLevel; error: NonNullable<ActivityEntry['error']> } {
+  try {
+    if (cause instanceof Error || cause instanceof DOMException) {
+      const name = errorName(cause);
+      const message = redact(String(cause.message), privateTerms);
+      if (!unexpected && isRefusal(cause)) return { level: 'warning', error: { name, message } };
+      const stack = typeof cause.stack === 'string' && cause.stack ? redact(cause.stack, privateTerms, 2000) : undefined;
+      return { level: 'error', error: { name, message, ...(stack ? { stack } : {}) } };
+    }
+    return { level: 'error', error: { name: typeof cause, message: typeof cause === 'string' ? redact(cause, privateTerms) : 'A non-error value was thrown.' } };
+  } catch {
+    return { level: 'error', error: { name: 'Error', message: 'The failure could not be described.' } };
   }
-  return { level: 'error', error: { name: typeof cause, message: typeof cause === 'string' ? redact(cause, privateTerms) : 'A non-error value was thrown.' } };
 }
 
 export function isRetention(value: unknown): value is RetentionDays {
@@ -122,9 +131,7 @@ export function formatLogFile(entries: readonly ActivityEntry[]) {
 
 export function createActivityLog(databaseName = 'wealthflow', now: () => Date = () => new Date()): ActivityLog {
   let database: Promise<IDBPDatabase<ActivitySchema> | undefined> | undefined;
-  let retentionDays: RetentionDays | undefined;
   let prunedDay = '';
-  let writes = 0;
   let queue: Promise<unknown> = Promise.resolve();
   const privateTerms = new Map<string, readonly string[]>();
 
@@ -137,25 +144,28 @@ export function createActivityLog(databaseName = 'wealthflow', now: () => Date =
     blocking(_current, _blocked, event) { if (event.target instanceof IDBDatabase) event.target.close(); },
   }).catch(() => undefined);
 
-  async function readRetention(db: IDBPDatabase<ActivitySchema>) {
-    if (retentionDays !== undefined) return retentionDays;
-    const saved = (await db.get('settings', 'retention-days'))?.value;
-    retentionDays = isRetention(saved) ? saved : DEFAULT_RETENTION;
-    return retentionDays;
+  type Both = IDBPTransaction<ActivitySchema, ('entries' | 'settings')[], 'readwrite'>;
+  const both = (db: IDBPDatabase<ActivitySchema>): Both => db.transaction(['entries', 'settings'], 'readwrite');
+
+  // Retention is read inside each transaction, so turning the log off in one tab stops every other tab too.
+  async function readRetention(settings: { get(key: string): Promise<{ key: string; value: number } | undefined> }) {
+    const saved = (await settings.get('retention-days'))?.value;
+    return isRetention(saved) ? saved : DEFAULT_RETENTION;
   }
 
-  async function prune(db: IDBPDatabase<ActivitySchema>, days: RetentionDays) {
-    const transaction = db.transaction('entries', 'readwrite');
-    if (days === 0) await transaction.store.clear();
-    else await transaction.store.index('by-day').openCursor(IDBKeyRange.upperBound(oldestKeptDay(now(), days), true))
-      .then(async function remove(cursor): Promise<void> { if (cursor) { await cursor.delete(); await remove(await cursor.continue()); } });
-    const count = await transaction.store.count();
-    if (count > MAX_ENTRIES) {
-      let extra = count - MAX_ENTRIES;
-      let cursor = await transaction.store.openCursor();
-      while (cursor && extra > 0) { await cursor.delete(); extra -= 1; cursor = await cursor.continue(); }
-    }
-    await transaction.done;
+  async function prune(transaction: Both, days: RetentionDays) {
+    const entries = transaction.objectStore('entries');
+    if (days === 0) { await entries.clear(); return; }
+    let old = await entries.index('by-day').openCursor(IDBKeyRange.upperBound(oldestKeptDay(now(), days), true));
+    while (old) { await old.delete(); old = await old.continue(); }
+    await trim(transaction);
+  }
+
+  async function trim(transaction: Both) {
+    const entries = transaction.objectStore('entries');
+    let extra = await entries.count() - MAX_ENTRIES;
+    let cursor = extra > 0 ? await entries.openCursor() : null;
+    while (cursor && extra > 0) { await cursor.delete(); extra -= 1; cursor = await cursor.continue(); }
   }
 
   function enqueue<T>(work: (db: IDBPDatabase<ActivitySchema>) => Promise<T>): Promise<T | undefined> {
@@ -170,38 +180,59 @@ export function createActivityLog(databaseName = 'wealthflow', now: () => Date =
   function record(level: ActivityLevel, event: string, detail?: ActivityDetail, error?: ActivityEntry['error']) {
     const at = now();
     void enqueue(async (db) => {
-      const days = await readRetention(db);
-      if (days === 0) return;
-      await db.add('entries', { at: at.toISOString(), day: localDay(at), level, event,
-        ...(detail && Object.keys(detail).length ? { detail } : {}), ...(error ? { error } : {}) });
-      writes += 1;
-      const today = localDay(now());
-      if (prunedDay !== today || writes % 200 === 0) { prunedDay = today; await prune(db, days); }
+      const transaction = both(db);
+      const days = await readRetention(transaction.objectStore('settings'));
+      if (days > 0) {
+        await transaction.objectStore('entries').add({ at: at.toISOString(), day: localDay(at), level, event,
+          ...(detail && Object.keys(detail).length ? { detail } : {}), ...(error ? { error } : {}) });
+        const today = localDay(now());
+        if (prunedDay !== today) { prunedDay = today; await prune(transaction, days); }
+        else await trim(transaction);
+      }
+      await transaction.done;
     }).catch(() => undefined);
   }
 
+  /** Detail values are chosen by the code, but strings are still redacted in case one carries typed text. */
+  function safeDetail(detail: ActivityDetail | undefined, terms: readonly string[]) {
+    if (!detail) return undefined;
+    return Object.fromEntries(Object.entries(detail).map(([key, value]) => [key, typeof value === 'string' ? redact(value, terms, 200) : value]));
+  }
+
   return {
-    action: (event, detail) => record('action', event, detail),
+    action(event, detail) {
+      try { record('action', event, safeDetail(detail, [...privateTerms.values()].flat())); } catch { /* logging never interrupts an action */ }
+    },
     failure(event, cause, detail) {
-      const { level, error } = describeFailure(cause, [...privateTerms.values()].flat());
-      record(level, event, detail, error);
+      try {
+        const terms = [...privateTerms.values()].flat();
+        const { level, error } = describeFailure(cause, terms, event.startsWith('app.'));
+        record(level, event, safeDetail(detail, terms), error);
+      } catch { /* logging never interrupts an action */ }
     },
     setPrivateTerms(source, terms) { privateTerms.set(source, [...terms]); },
     async list() {
       const entries = await enqueue(async (db) => {
-        await prune(db, await readRetention(db));
-        return db.getAll('entries');
+        const transaction = both(db);
+        await prune(transaction, await readRetention(transaction.objectStore('settings')));
+        const all = await transaction.objectStore('entries').getAll();
+        await transaction.done;
+        return all;
       });
       return (entries ?? []).reverse();
     },
     async clear() { await enqueue((db) => db.clear('entries')); },
-    async retention() { return (await enqueue(readRetention)) ?? DEFAULT_RETENTION; },
+    async retention() {
+      return (await enqueue(async (db) => readRetention({ get: (key) => db.get('settings', key) }))) ?? DEFAULT_RETENTION;
+    },
     async setRetention(days) {
       if (!isRetention(days)) throw new RangeError('Choose a supported number of days.');
+      // One transaction: the new setting and the deletion it implies commit together or not at all.
       const stored = await enqueue(async (db) => {
-        await db.put('settings', { key: 'retention-days', value: days });
-        retentionDays = days;
-        await prune(db, days);
+        const transaction = both(db);
+        await transaction.objectStore('settings').put({ key: 'retention-days', value: days });
+        await prune(transaction, days);
+        await transaction.done;
         return true;
       });
       if (!stored) throw new Error('This browser could not open the activity log storage.');
