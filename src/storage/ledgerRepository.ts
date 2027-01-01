@@ -19,6 +19,10 @@ export interface LedgerRepository {
 export function createLedgerRepository(databaseName = 'wealthflow', now: () => Date = () => new Date()): LedgerRepository {
   let observedGeneration: number | undefined;
 
+  async function hasLinkedRefunds(store: { getAll(): Promise<LedgerTransaction[]> }, expenseId: string) {
+    return (await store.getAll()).some((entry) => entry.originalExpenseId === expenseId);
+  }
+
   async function load() {
     const database = await connectDatabase(databaseName);
     try {
@@ -80,6 +84,10 @@ export function createLedgerRepository(databaseName = 'wealthflow', now: () => D
           (await transactionStore.get(parsed.originalExpenseId))?.type !== 'expense') {
         throw new StorageError('The linked expense no longer exists. Reload the ledger and try again.');
       }
+      if (mode === 'update' && existing?.type === 'expense' && parsed.type !== 'expense' &&
+          await hasLinkedRefunds(transactionStore, parsed.id)) {
+        throw new StorageError('Refunds are linked to this expense. Keep it as an expense, or change those refunds first.');
+      }
 
       const saved = mode === 'update'
         ? transactionSchema.parse({ ...parsed, revision: existing!.revision + 1, createdAt: existing!.createdAt, updatedAt: now().toISOString() })
@@ -114,6 +122,9 @@ export function createLedgerRepository(databaseName = 'wealthflow', now: () => D
         const existing = await store.get(id);
         if (!existing || existing.revision !== revision) {
           throw new StorageError('This transaction changed in another tab. Reload before deleting it.');
+        }
+        if (existing.type === 'expense' && await hasLinkedRefunds(store, id)) {
+          throw new StorageError('Refunds are linked to this expense. Delete or change those refunds before deleting it.');
         }
         await store.delete(id);
         await transaction.done;

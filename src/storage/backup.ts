@@ -6,10 +6,12 @@ import type { PlanRepository } from './repository';
 
 export const MAX_BACKUP_BYTES = 5 * 1024 * 1024;
 
+const supportedCalculationVersion = z.enum(['scaffold-1', 'income-1', CALCULATION_VERSION]);
+
 const backupSchema = z.strictObject({
   format: z.literal('wealthflow-backup'),
   backupVersion: z.literal(1),
-  calculationVersion: z.enum(['scaffold-1', 'income-1', CALCULATION_VERSION]),
+  calculationVersion: supportedCalculationVersion,
   exportedAt: z.iso.datetime(),
   plan: planSchema,
 });
@@ -18,7 +20,7 @@ const backupV2Schema = z.strictObject({
   format: z.literal('wealthflow-backup'),
   backupVersion: z.literal(2),
   exportedAt: z.iso.datetime(),
-  calculationVersion: z.string().min(1).max(80),
+  calculationVersion: supportedCalculationVersion,
   includedSections: z.array(z.enum(['plan', 'ledger'])).min(1).max(2),
   plan: planSchema.optional(),
   ledger: z.unknown().optional(),
@@ -56,6 +58,46 @@ export interface BackupRevision {
   planFingerprint?: string;
   ledgerIncluded: boolean;
   ledgerGeneration?: number;
+  ledgerFingerprint?: string;
+}
+
+const ledgerStores = ['categories', 'tags', 'transactions', 'preferences'] as const;
+type LedgerStoreReader = { objectStore(name: typeof ledgerStores[number]): { getAll(): Promise<unknown[]> } };
+
+// Ordinary ledger writes do not bump the restore generation, so compare stored rows as well.
+async function fingerprintLedger(transaction: LedgerStoreReader) {
+  return JSON.stringify(await Promise.all(ledgerStores.map((store) => transaction.objectStore(store).getAll())));
+}
+
+export interface PersistedSnapshot {
+  plan?: Plan;
+  planUnreadable: boolean;
+  ledger: LedgerDataset;
+}
+
+/** Reads saved Planning and Ledger data in one transaction without changing any editor's conflict baseline. */
+export async function readPersistedSnapshot(databaseName = 'wealthflow'): Promise<PersistedSnapshot> {
+  const database = await connectDatabase(databaseName);
+  try {
+    const transaction = database.transaction(['plans', ...ledgerStores], 'readonly');
+    const [storedPlan, categories, tags, transactions, preferences] = await Promise.all([
+      transaction.objectStore('plans').get('baseline'),
+      transaction.objectStore('categories').getAll(),
+      transaction.objectStore('tags').getAll(),
+      transaction.objectStore('transactions').getAll(),
+      transaction.objectStore('preferences').getAll(),
+    ]);
+    await transaction.done;
+    const plan = storedPlan === undefined ? undefined : planSchema.safeParse(storedPlan);
+    categories.sort((first, second) => first.kind === second.kind
+      ? first.displayOrder - second.displayOrder
+      : first.kind === 'income' ? -1 : 1);
+    return {
+      ...(plan?.success ? { plan: plan.data } : {}),
+      planUnreadable: plan !== undefined && !plan.success,
+      ledger: validateLedgerDataset({ categories, tags, transactions, preferences }),
+    };
+  } finally { database.close(); }
 }
 
 export async function captureBackupRevision(
@@ -65,11 +107,12 @@ export async function captureBackupRevision(
   const database = await connectDatabase(databaseName);
   try {
     const stores = includedSections.includes('plan') && includedSections.includes('ledger')
-      ? ['plans', 'metadata'] as const
-      : includedSections.includes('plan') ? ['plans'] as const : ['metadata'] as const;
+      ? ['plans', 'metadata', ...ledgerStores] as const
+      : includedSections.includes('plan') ? ['plans'] as const : ['metadata', ...ledgerStores] as const;
     const transaction = database.transaction(stores, 'readonly');
     let planFingerprint: string | undefined;
     let ledgerGeneration: number | undefined;
+    let ledgerFingerprint: string | undefined;
     if (includedSections.includes('plan')) {
       const current = await transaction.objectStore('plans').get('baseline');
       planFingerprint = current === undefined ? undefined : JSON.stringify(current);
@@ -78,13 +121,14 @@ export async function captureBackupRevision(
       const marker = await transaction.objectStore('metadata').get('generation');
       if (!marker || typeof marker.value !== 'number') throw new StorageError('Ledger generation marker is missing. Saved records were not changed.');
       ledgerGeneration = marker.value;
+      ledgerFingerprint = await fingerprintLedger(transaction as unknown as LedgerStoreReader);
     }
     await transaction.done;
     return {
       planIncluded: includedSections.includes('plan'),
       ...(includedSections.includes('plan') ? { planFingerprint } : {}),
       ledgerIncluded: includedSections.includes('ledger'),
-      ...(includedSections.includes('ledger') ? { ledgerGeneration } : {}),
+      ...(includedSections.includes('ledger') ? { ledgerGeneration, ledgerFingerprint } : {}),
     };
   } finally { database.close(); }
 }
@@ -239,7 +283,8 @@ export async function restoreBackupDocument(
       if (revision.planIncluded && JSON.stringify(currentPlan) !== revision.planFingerprint) {
         throw new StorageError('The saved plan changed in another tab. Review the backup again before replacing it.');
       }
-      if (revision.ledgerIncluded && marker.value !== revision.ledgerGeneration) {
+      if (revision.ledgerIncluded && (marker.value !== revision.ledgerGeneration ||
+          await fingerprintLedger(transaction as unknown as LedgerStoreReader) !== revision.ledgerFingerprint)) {
         throw new StorageError('The ledger changed in another tab. Review the backup again before replacing it.');
       }
       if (backup.plan) await planStore.put(backup.plan, 'baseline');

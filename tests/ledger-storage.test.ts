@@ -73,4 +73,16 @@ describe('ledger database upgrade and row safety', () => {
     expect(restored.revision).toBe(saved.revision + 1);
     expect((await repository.load()).transactions).toEqual([restored]);
   });
+
+  it('keeps refund links valid by blocking retyping or deleting their original expense', async () => {
+    const repository = createLedgerRepository(crypto.randomUUID());
+    const original = await repository.createTransaction(expense('purchase-3'));
+    await repository.createTransaction({ ...expense('refund-3'), type: 'refund', amount: '2.00', originalExpenseId: original.id });
+
+    await expect(repository.updateTransaction({ ...original, type: 'income',
+      categoryId: defaultCategories.find((category) => category.kind === 'income')!.id })).rejects.toThrow('Refunds are linked');
+    await expect(repository.deleteTransaction(original.id, original.revision)).rejects.toThrow('Refunds are linked');
+    expect((await repository.load()).transactions).toHaveLength(2);
+    await expect(repository.updateTransaction({ ...original, note: 'Still an expense' })).resolves.toMatchObject({ revision: 2 });
+  });
 });

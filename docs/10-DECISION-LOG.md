@@ -52,6 +52,7 @@ Record changes here rather than letting coding assistants improvise requirements
 | D-046 | Implemented | Version 2 backups explicitly list the Planning and/or Ledger sections they replace and restore selected sections atomically after preview and confirmation. Legacy version 1 plan-only backups remain readable; absent sections are untouched and explicit empty ledger data warns before replacement. |
 | D-047 | Implemented | Owner requested a dedicated Backup & settings page. It presents the ledger/combined and Planning controls in one layout, preserves workspace drafts on return, and uses a shared app-update guard. Trip dates are opt-in reference metadata, not tagging rules. |
 | D-048 | Implemented | Gemini and Astra UI review follow-up: new tags default to General, and date options appear only for Trip tags. Workspace switches use navigation buttons with `aria-current`, not tabs. Planning import/export is labelled as plan-only, and returning from Help reopens the page that opened it. |
+| D-049 | Implemented | PR review hardening: exports read plan and ledger from one saved snapshot without resetting editor conflict checks. Restore previews are rejected after any ledger edit. Only known calculation versions are accepted. An expense with linked refunds cannot be retyped or deleted. Edits keep hidden imported metadata, and new drafts can be cleared. |
 
 ## Decisions requiring owner input only if implementation is blocked
 

@@ -6,6 +6,7 @@ import {
   captureBackupRevision,
   parseBackupDocument,
   parseBackupV2,
+  readPersistedSnapshot,
   restoreBackupDocument,
   serializeBackup,
   serializeBackupV2,
@@ -63,6 +64,34 @@ describe('version 2 backups', () => {
     const mismatch = JSON.parse(text) as { includedSections: string[] };
     mismatch.includedSections = ['plan'];
     expect(() => parseBackupV2(JSON.stringify(mismatch))).toThrow('not a supported');
+  });
+
+  it('rejects unknown calculation versions in version 2 backups', () => {
+    const backup = JSON.parse(serializeBackupV2({ ledger: ledger() }, exportedAt)) as Record<string, unknown>;
+    expect(() => parseBackupV2(JSON.stringify({ ...backup, calculationVersion: 'future-9' }))).toThrow();
+  });
+
+  it('rejects a restore preview after an ordinary ledger edit', async () => {
+    const name = crypto.randomUUID();
+    const ledgerRepository = createLedgerRepository(name);
+    await ledgerRepository.replaceDataset(ledger());
+    const revision = await captureBackupRevision(['ledger'], name);
+    const saved = (await ledgerRepository.load()).transactions[0];
+    await ledgerRepository.updateTransaction({ ...saved, note: 'Edited after preview' });
+
+    const incoming = serializeBackupV2({ ledger: { ...ledger(), transactions: [] } }, exportedAt);
+    await expect(restoreBackupDocument(incoming, { plan: createPlanRepository(name), ledger: ledgerRepository }, revision, name))
+      .rejects.toThrow('changed');
+    expect((await ledgerRepository.load()).transactions[0].note).toBe('Edited after preview');
+  });
+
+  it('reads a persisted snapshot without needing a saved plan', async () => {
+    const name = crypto.randomUUID();
+    await createLedgerRepository(name).replaceDataset(ledger());
+    const snapshot = await readPersistedSnapshot(name);
+    expect(snapshot.plan).toBeUndefined();
+    expect(snapshot.planUnreadable).toBe(false);
+    expect(snapshot.ledger.transactions).toEqual(ledger().transactions.map((entry) => expect.objectContaining({ id: entry.id })));
   });
 
   it('replaces plan and ledger atomically only against the previewed revision', async () => {

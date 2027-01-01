@@ -6,7 +6,7 @@ import { shiftMonth } from './domain/calendar';
 import { Help } from './features/Help';
 import { OfflineSupport } from './features/OfflineSupport';
 import { PlanningWorkspace } from './PlanningWorkspace';
-import { captureBackupRevision, MAX_BACKUP_BYTES, parseBackupDocument, restoreBackupDocument, serializeBackupV2 } from './storage/backup';
+import { captureBackupRevision, MAX_BACKUP_BYTES, parseBackupDocument, readPersistedSnapshot, restoreBackupDocument, serializeBackupV2 } from './storage/backup';
 import { createLedgerRepository, type LedgerRepository } from './storage/ledgerRepository';
 import { createPlanRepository, type PlanRepository } from './storage/repository';
 import { exportBackupFile, selectNativeBackup } from './platform/backupFiles';
@@ -105,6 +105,7 @@ export function App({
   const restoreHelpFocus = useRef(false);
   const restoreSettingsFocus = useRef(false);
   const settingsScroll = useRef(0);
+  const helpScroll = useRef(0);
   const tagHasDraft = Boolean(tagName || tagStartDate || tagEndDate);
   const helpOpen = page === 'help';
   const settingsOpen = page === 'settings';
@@ -151,6 +152,7 @@ export function App({
   }, [pendingUndo]);
   useEffect(() => {
     if (page !== 'help' && restoreHelpFocus.current) {
+      window.scrollTo({ top: helpScroll.current, left: 0, behavior: 'auto' });
       helpButton.current?.focus({ preventScroll: true });
       restoreHelpFocus.current = false;
       restoreSettingsFocus.current = false;
@@ -226,7 +228,15 @@ export function App({
     try {
       const amount = normalizeLedgerAmount(entryAmount);
       const now = new Date().toISOString();
+      // Keep imported metadata the editor does not show; drop a refund link only when the type no longer allows it.
+      const hidden = editing ? {
+        ...(editing.accountId ? { accountId: editing.accountId } : {}),
+        ...(editing.occurrenceId ? { occurrenceId: editing.occurrenceId } : {}),
+        ...(editing.splitGroupId ? { splitGroupId: editing.splitGroupId } : {}),
+        ...(editing.originalExpenseId && entryType === 'refund' ? { originalExpenseId: editing.originalExpenseId } : {}),
+      } : {};
       const values = {
+        ...hidden,
         id: editing?.id ?? crypto.randomUUID(),
         localDate: entryDate,
         type: entryType,
@@ -368,19 +378,26 @@ export function App({
     }
   }
 
-  async function exportLedger(includePlan: boolean) {
+  async function exportLedger(mode: 'ledger' | 'combined' | 'available') {
     if (!ledger || busyRef.current) return;
     busyRef.current = true;
     setLedgerBusy(true);
     setLedgerError('');
     setLedgerStatus('');
     try {
-      const plan = includePlan ? await planRepository.load() : undefined;
-      if (includePlan && !plan) throw new Error('There is no saved Planning data to include. Use the ledger-only export instead.');
-      const text = serializeBackupV2({ ledger, ...(plan ? { plan } : {}) }, new Date().toISOString());
+      const snapshot = await readPersistedSnapshot(databaseName);
+      if (mode === 'combined' && !snapshot.plan) {
+        throw new Error(snapshot.planUnreadable
+          ? 'Saved Planning data could not be read, so it was not exported. Use the ledger-only export instead.'
+          : 'There is no saved Planning data to include. Use the ledger-only export instead.');
+      }
+      const plan = mode === 'ledger' ? undefined : snapshot.plan;
+      const text = serializeBackupV2({ ledger: snapshot.ledger, ...(plan ? { plan } : {}) }, new Date().toISOString());
       const result = await exportBackupFile(text, `wealthflow-${today}.json`);
-      setLedgerStatus(result === 'saved' ? 'Private JSON backup saved.' :
-        result === 'cancelled' ? 'Export cancelled. Saved records are unchanged.' : 'Backup download requested. Keep the unencrypted file private.');
+      const scope = mode === 'available' && !plan ? ' Only the ledger was included because no readable saved plan exists.' : '';
+      setLedgerStatus((result === 'saved' ? 'Private JSON backup saved.' :
+        result === 'cancelled' ? 'Export cancelled. Saved records are unchanged.' : 'Backup download requested. Keep the unencrypted file private.') +
+        (result === 'cancelled' ? '' : scope));
     } catch (cause) {
       setLedgerError(cause instanceof Error ? cause.message : 'Could not export a backup. Saved records are unchanged.');
     } finally {
@@ -409,6 +426,7 @@ export function App({
 
   async function inspectWebFile(file: File | undefined) {
     if (!file) return;
+    setPendingImport(undefined);
     if (file.size > MAX_BACKUP_BYTES) {
       setLedgerError('Choose a Wealthflow JSON backup smaller than 5 MB. Saved records are unchanged.');
       setFileInputKey((key) => key + 1);
@@ -419,6 +437,7 @@ export function App({
   }
 
   async function inspectNativeFile() {
+    setPendingImport(undefined);
     try {
       const text = await selectNativeBackup();
       if (text === null) {
@@ -432,7 +451,7 @@ export function App({
   }
 
   async function exportBeforeRestore() {
-    await exportLedger(true).catch((cause: unknown) => {
+    await exportLedger('available').catch((cause: unknown) => {
       setLedgerError(cause instanceof Error ? cause.message : 'Could not export current data before restore.');
     });
   }
@@ -557,7 +576,12 @@ export function App({
                   <button type="submit" disabled={ledgerBusy || !entryAmount || (entryType !== 'transfer' && !entryCategory)}>
                     {ledgerBusy ? 'Saving…' : editing ? 'Save changes' : 'Save entry'}
                   </button>
-                  {editing && <button type="button" className="secondary" disabled={ledgerBusy} onClick={clearEntry}>Cancel edit</button>}
+                  {editing ? <button type="button" className="secondary" disabled={ledgerBusy} onClick={clearEntry}>Cancel edit</button> :
+                    ledgerHasDraft && <button type="button" className="secondary" disabled={ledgerBusy} onClick={() => {
+                      clearEntry();
+                      setEntryDate(today);
+                      amountInput.current?.focus();
+                    }}>Clear draft</button>}
                 </div>
               </form>
               <details className="tag-creator">
@@ -649,8 +673,11 @@ export function App({
         <span className="wordmark">wealthflow<span aria-hidden="true">.</span></span>
         <button type="button" className="help-button" ref={helpButton} aria-label="Help about Wealthflow" title="Help about Wealthflow"
           aria-current={helpOpen ? 'page' : undefined} onClick={() => {
-            if (helpOpen) setPage(helpReturnPage);
-            else {
+            if (helpOpen) {
+              restoreHelpFocus.current = true;
+              setPage(helpReturnPage);
+            } else {
+              helpScroll.current = window.scrollY;
               setHelpReturnPage(settingsOpen ? 'settings' : 'workspace');
               setPage('help');
             }
@@ -706,8 +733,8 @@ export function App({
         {ledgerError && <p role="alert" className="error">{ledgerError}</p>}
         {ledgerStatus && <p role="status" className="ledger-status">{ledgerStatus}</p>}
         <div className="actions">
-          <button type="button" disabled={!ledger || ledgerBusy} onClick={() => void exportLedger(false)}>Export ledger JSON</button>
-          <button type="button" className="secondary" disabled={!ledger || ledgerBusy} onClick={() => void exportLedger(true)}>Export combined JSON</button>
+          <button type="button" disabled={!ledger || ledgerBusy}           onClick={() => void exportLedger('ledger')}>Export ledger JSON</button>
+                    <button type="button" className="secondary" disabled={!ledger || ledgerBusy} onClick={() => void exportLedger('combined')}>Export combined JSON</button>
         </div>
         <p className="field-help">Backups are plain, unencrypted JSON and may contain private household records. Keep a separate protected copy.</p>
         {isTauri() ? <button type="button" ref={ledgerImportButton} className="secondary" disabled={ledgerBusy} onClick={() => void inspectNativeFile()}>Import ledger, combined or plan JSON</button> : <>
