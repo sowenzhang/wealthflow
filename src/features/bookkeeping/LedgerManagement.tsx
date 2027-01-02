@@ -1,22 +1,26 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import type { LedgerCategory, LedgerDataset, LedgerTag } from '../../domain/ledger';
 
 type Editable = { type: 'category'; item: LedgerCategory } | { type: 'tag'; item: LedgerTag };
 
 const tagKinds: Record<LedgerTag['kind'], string> = { trip: 'Trip', project: 'Project', vehicle: 'Vehicle', general: 'General' };
 
-export function LedgerManagement({ ledger, busy, onSaveCategory, onSaveTag, onDeleteTag }: {
+export function LedgerManagement({ ledger, busy, onSaveCategory, onSaveTag, onDeleteTag, onDraftChange }: {
   ledger: LedgerDataset;
   busy: boolean;
   onSaveCategory: (category: LedgerCategory) => Promise<boolean>;
   onSaveTag: (tag: LedgerTag) => Promise<boolean>;
   onDeleteTag: (tag: LedgerTag) => Promise<boolean>;
+  onDraftChange: (dirty: boolean) => void;
 }) {
   const [renaming, setRenaming] = useState<string>();
   const [confirmingDelete, setConfirmingDelete] = useState<string>();
   const [draftName, setDraftName] = useState('');
   const [newName, setNewName] = useState('');
   const [newKind, setNewKind] = useState<'expense' | 'income'>('expense');
+  const hasDraft = Boolean(renaming || newName);
+  useEffect(() => { onDraftChange(hasDraft); }, [hasDraft, onDraftChange]);
+  useEffect(() => () => onDraftChange(false), [onDraftChange]);
 
   async function save(target: Editable, changes: { name?: string; archived?: boolean }) {
     const ok = target.type === 'category'

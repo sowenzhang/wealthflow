@@ -29,3 +29,33 @@ The backup reader accepts version 1 plan-only backups. Version 2 uses an envelop
 Validate every section and reference before mutation. Preview counts, dates and exactly what will be replaced. Offer a pre-restore export and require explicit replacement confirmation. A missing section means leave untouched. An explicit empty section requires a clear deletion warning. Restore selected sections atomically in one database transaction after checking concurrent edits. Invalidate stale editors. Failed imports must leave both workspaces intact. Refresh state only after commit. Never merge by fuzzy merchant/date matching.
 
 Offer CSV as a secondary transaction export with proper quoting and spreadsheet formula injection safeguards. JSON remains the recovery format. Explain that a plain JSON file contains private data. Remind users to keep a separate protected copy and test it in a fresh profile. Local storage does not isolate people sharing a browser profile.
+
+## Automatic Folder Backup (planned)
+
+The owner requested a first-class, opt-in feature with **encrypted backups required
+from its first release**. It is not implemented. Existing manual exports remain
+unencrypted JSON. The app must not select a directory without a user gesture or
+send backups to a service. A user-selected folder may itself be synchronized by
+third-party software; that is an external disclosure and is not device sync or
+a guarantee of successful cloud upload.
+
+Investigate a versioned, authenticated encrypted backup format and restore flow,
+passphrase recovery warnings, secure key lifecycle, and independent review before
+implementation. Forgotten passphrases may make backups unrecoverable. Do not
+silently downgrade to plaintext. Directory access is a progressive enhancement:
+detect `showDirectoryPicker` in a secure context, save a selected handle only
+where supported, recheck permissions and request renewed access from a user
+action. Unsupported or denied access keeps manual export available. Background
+backups cannot be promised when the app is closed, permission is absent, or the
+browser suspends it.
+
+Proposed retention is a latest backup, daily snapshots for 30 days and monthly
+snapshots kept indefinitely, using a distinct encrypted extension. Define when
+snapshots are captured, how multiple tabs or devices avoid overwrites, safe
+write/verification and pruning order, and behavior on disk-full, interrupted
+writes and sync conflicts before implementing. Never delete the last verified
+recovery copy after a failed write. Test offline restore, wrong passphrases,
+corruption, permission revocation, conflicts and large-file memory limits.
+
+References: [Chrome File System Access API](https://developer.chrome.com/docs/capabilities/web-apis/file-system-access)
+and [MDN directory picker](https://developer.mozilla.org/en-US/docs/Web/API/Window/showDirectoryPicker).
