@@ -78,3 +78,10 @@ Record changes here rather than letting coding assistants improvise requirements
 - Should “safe to spend” be a prominent label? **Default: avoid; use `unallocated` and `estimated remaining after essential reserve`.**
 
 When a decision changes, update related requirements, acceptance cases, and this log in the same change.
+
+## D-064 — Account entry and presentation
+
+The Savings Plan account list uses separated rows and account-type icons alongside
+text labels. Starting cash accepts correctly grouped USD thousands as well as
+ungrouped amounts, while rejecting malformed groups and keeping exact-cent parsing
+and existing limits. Other cash-entry and persisted-data formats are unchanged.

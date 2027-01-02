@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { accountIsReferenced, deleteAccount, upsertAccount } from '../domain/changes';
 import { cashInput, formatCash, parseCash, PlanInputError } from '../domain/money';
 import type { Account, Plan } from '../domain/plan';
@@ -11,6 +11,23 @@ const accountKinds = [
   { value: '529', label: '529' },
   { value: 'other-savings', label: 'Other savings goal' },
 ] as const;
+
+const accountIcons: Record<Account['kind'], ReactNode> = {
+  spendable: <><rect x="3" y="6" width="18" height="13" rx="2" /><path d="M3 9h18M16 14h2" /></>,
+  savings: <><ellipse cx="12" cy="6" rx="7" ry="3" /><path d="M5 6v5c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 11v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5" /></>,
+  brokerage: <><path d="M4 20h16M6 17v-5M12 17V8M18 17V4" /><path d="m5 9 5-4 4 2 5-4" /></>,
+  '529': <><path d="m2 9 10-5 10 5-10 5-10-5ZM6 11v5c3 2 9 2 12 0v-5M22 9v6" /></>,
+  'other-savings': <><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="4" /><circle cx="12" cy="12" r="1" /></>,
+};
+
+function parseStartingCash(input: string): number {
+  const text = input.trim();
+  if (!text.includes(',')) return parseCash(text);
+  if (!/^\d{1,3}(?:,\d{3})+(?:\.\d{0,2})?$/.test(text)) {
+    throw new PlanInputError('Enter a nonnegative USD amount with groups of three digits after commas and at most two decimal places.');
+  }
+  return parseCash(text.replaceAll(',', ''));
+}
 
 function AccountForm({ plan, account, busy, save, close }: {
   plan: Plan; account: Account | null; busy: boolean; save: SavePlan; close: () => void;
@@ -33,7 +50,7 @@ function AccountForm({ plan, account, busy, save, close }: {
       if (account && !latest) throw new PlanInputError('This account was removed. Cancel this editor and choose an existing account.');
       const next = upsertAccount(plan, {
         accountId: account?.accountId ?? crypto.randomUUID(),
-        name, kind, startingCashCents: parseCash(amount), snapshotDate: date,
+        name, kind, startingCashCents: parseStartingCash(amount), snapshotDate: date,
         startingHoldings: latest?.startingHoldings ?? [],
       });
       await save(next, 'Account saved on this device.');
@@ -54,11 +71,12 @@ function AccountForm({ plan, account, busy, save, close }: {
               if (selected) setKind(selected.value);
             }}>{accountKinds.map((entry) => <option key={entry.value} value={entry.value}>{entry.label}</option>)}</select></div>
           <div><label htmlFor="account-cash">Starting cash (USD)</label>
-            <input id="account-cash" inputMode="decimal" value={amount} required onChange={(event) => setAmount(event.target.value)} {...invalid} /></div>
+            <input id="account-cash" inputMode="decimal" value={amount} required onChange={(event) => setAmount(event.target.value)} {...invalid}
+              aria-describedby={error ? 'account-cash-help account-error' : 'account-cash-help'} /></div>
           <div><label htmlFor="account-date">Balance date</label>
             <input id="account-date" type="date" value={date} required min="0001-01-01" max="9999-12-31" onChange={(event) => setDate(event.target.value)} {...invalid} /></div>
         </div>
-        <p className="field-help">Cash at the beginning of the balance date, before that day's deposits. Forecasts require {formatDate(plan.asOfDate)} for every account. Existing units are managed under Purchases.</p>
+        <p className="field-help" id="account-cash-help">Cash at the beginning of the balance date, before that day's deposits. Commas may separate thousands (for example 1,234.56). Forecasts require {formatDate(plan.asOfDate)} for every account. Existing units are managed under Purchases.</p>
         {error && <p id="account-error" className="error" role="alert">{error}</p>}
         <div className="actions"><button type="submit">Save account</button>
           <button type="button" className="secondary" onClick={close}>Cancel</button></div>
@@ -113,11 +131,18 @@ export function Accounts({ plan, busy, save, embedded = false, onDraftChange }: 
       {editing !== undefined && <AccountForm key={editing?.accountId ?? 'new'} plan={plan} account={editing}
         busy={busy} save={save} close={closeEditor} />}
       {plan.accounts.length === 0 ? <p className="empty-state">No accounts yet. Add a spendable account, then any savings destinations.</p> : (
-        <ul className="item-list">
+        <ul className="item-list account-list">
           {plan.accounts.map((account) => (
             <li key={account.accountId}>
-              <div><h2>{account.name}</h2>
-                <p>{accountKinds.find((entry) => entry.value === account.kind)?.label}</p></div>
+              <div className="account-identity">
+                <span className="account-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" focusable="false">
+                    {accountIcons[account.kind]}
+                  </svg>
+                </span>
+                <div><h2>{account.name}</h2>
+                  <p>{accountKinds.find((entry) => entry.value === account.kind)?.label}</p></div>
+              </div>
               <div className="amount-cell"><strong>{formatCash(account.startingCashCents)}</strong>
                 <span>Starting cash &middot; {formatDate(account.snapshotDate)}</span></div>
               <div className="row-actions">

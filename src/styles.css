@@ -87,6 +87,12 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .item-list li:nth-child(even), .timeline li:nth-child(even) { background: #f1f2f6; }
 .item-list h2 { font-size: 16px; margin-bottom: 5px; overflow-wrap: anywhere; }
 .item-list p, .timeline p { font-size: 13px; margin-bottom: 3px; }
+.account-list { display: grid; gap: 10px; }
+.account-list li, .account-list li:nth-child(even) { padding: 16px; border: 1px solid #c7c9d2; border-radius: 4px; background: #f7f8fc; }
+.account-identity { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.account-identity > div { min-width: 0; }
+.account-icon { display: grid; flex: 0 0 42px; width: 42px; height: 42px; place-items: center; border: 1px solid #c4cce8; border-radius: 4px; background: #e9edfa; color: var(--cobalt); }
+.account-icon svg { width: 24px; height: 24px; }
 .amount-cell { display: flex; flex-direction: column; gap: 6px; font-variant-numeric: tabular-nums; }
 .amount-cell span, .date-cell span { font-size: 12px; color: var(--muted); }
 .amount-cell strong { overflow-wrap: anywhere; }
@@ -715,6 +721,8 @@ button.danger:hover:not(:disabled) { background: #86311d; }
   .editor, .confirmation { padding: 18px; }
   .form-grid { grid-template-columns: 1fr; gap: 16px; }
   .item-list li { grid-template-columns: 1fr 1fr; gap: 14px; }
+  .account-list li { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .account-list .amount-cell { margin-left: 54px; }
   .row-actions { grid-column: 1 / -1; }
   .period-picker { flex-direction: column; align-items: stretch; gap: 12px; }
   .period-picker .actions { gap: 8px; }

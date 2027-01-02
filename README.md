@@ -106,7 +106,7 @@ backups and is never uploaded.
 
 ## Use Savings Plan
 
-1. **Accounts:** add the spendable/checking account receiving your pay, its starting cash and balance date. Add savings/brokerage/529 destinations as needed. Balances are manual snapshots; account deletion is blocked while schedules reference it.
+1. **Accounts:** add the spendable/checking account receiving your pay, its starting cash and balance date. Starting cash accepts ungrouped amounts or comma-separated thousands, such as `1,234.56`. Add savings/brokerage/529 destinations as needed. Balances are manual snapshots; account deletion is blocked while schedules reference it.
 2. **Income Sources:** add usual take-home pay, its receiving account and frequency (twice monthly, every 14 days, weekly, monthly, or once). Preview upcoming dates. Short months clamp to the last day; weekend shifts are explicit and bank holidays are ignored.
 3. **Transfers:** choose source/destination and cadence, including every linked paycheck. Preview dates/funding, then save. Transfers into destinations count once; movements between destinations do not increase the contribution rate.
 4. **Recurring Investments:** add a manual asset price, optionally set existing units, then add recurring buys. Fractional/whole-unit choices preserve residual cash. These are estimates; no trade is executed.
