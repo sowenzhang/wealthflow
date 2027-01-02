@@ -133,6 +133,7 @@ footer { border-top: 1px solid #d7d9e1; padding: 24px 0 40px; text-align: center
   .tracker-privacy { margin-top: 48px; }
   .comparison-table, .comparison-table tbody, .comparison-table tr, .comparison-table th, .comparison-table td { display: block; }
   .comparison-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .comparison-table thead:focus-within { position: static; display: block; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; }
   .comparison-table tbody th { padding: 18px 12px 10px; border-bottom: 0; }
   .comparison-table tbody td { display: grid; grid-template-columns: 95px minmax(0, 1fr); gap: 10px; padding: 9px 12px; border-bottom: 0; }
   .comparison-table tbody td:last-child { padding-bottom: 18px; border-bottom: 1px solid #d7d9e1; }
