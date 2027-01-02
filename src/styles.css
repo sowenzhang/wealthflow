@@ -665,11 +665,11 @@ button.danger:hover:not(:disabled) { background: #86311d; }
   html:has(.planning-workspace > :not([hidden])) { scroll-padding-bottom: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom, 0px) + 16px); }
   body:has(.planning-workspace > :not([hidden])) { padding-bottom: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom, 0px)); }
   .site-header { padding: 12px 20px; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .app-shell-header { padding: 10px 16px; gap: 8px; }
-  .app-shell-header .actions { margin-left: auto; }
+  .app-shell-header { display: grid; grid-template-columns: auto minmax(0, 1fr); padding: 10px 16px; gap: 8px; }
+  .app-shell-header .actions { justify-self: end; min-width: 0; }
   .app-shell-header .actions .text-button { padding: 8px 4px; font-size: 12px; }
-  .app-workspaces { order: 3; width: 100%; gap: 20px; }
-  .header-update-container { order: 4; }
+  .app-workspaces { grid-column: 1 / -1; order: 3; width: 100%; gap: 20px; }
+  .header-update-container { grid-column: 1 / -1; order: 4; }
   .app-workspaces button { padding: 8px 2px; }
   main { padding: 24px 20px 36px; }
   .ledger-heading { flex-direction: column; align-items: stretch; gap: 16px; }
