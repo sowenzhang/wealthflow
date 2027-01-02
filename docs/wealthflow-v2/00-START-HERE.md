@@ -4,7 +4,8 @@ Design brief for the 2027 release | 31 December 2026
 ## Current product and routes
 
 Wealthflow is a static website plus an installable PWA, not a native application target.
-`/` is the indexable public landing page; `/privacy/` is public privacy and recovery guidance;
+`/` is the indexable public landing page; `/manual-expense-tracker/` is an indexable
+expense-tracking page; `/privacy/` is public privacy and recovery guidance;
 `/app/` is the noindex application and PWA entry. The app is usable in a browser without installation.
 Native packaging references in historical documents are not current scope or release gates.
 

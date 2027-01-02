@@ -74,7 +74,8 @@ export function App({
   const [activity] = useState(() => activityLog ?? createActivityLog(databaseName));
   // Flow reads and copies reserve settings through its own connection so Planning's save check still sees outside changes.
   const [flowPlanRepository] = useState(() => repository ?? createPlanRepository(databaseName));
-  const [workspace, setWorkspace] = useState<Workspace>(initialWorkspace ?? (repository ? 'planning' : lastWorkspace()));
+  const [bookkeepingRequested] = useState(() => new URLSearchParams(window.location.search).get('workspace') === 'bookkeeping');
+  const [workspace, setWorkspace] = useState<Workspace>(initialWorkspace ?? (bookkeepingRequested ? 'bookkeeping' : repository ? 'planning' : lastWorkspace()));
   const [planningOpened, setPlanningOpened] = useState(workspace === 'planning');
   const [flowOpened, setFlowOpened] = useState(workspace === 'flow');
   const [planEpoch, setPlanEpoch] = useState(0);
@@ -190,7 +191,7 @@ export function App({
         const dataset = await ledgerRepository.load();
         if (cancelled) return;
         setLedger(dataset);
-        const upgradedPlan = await ledgerRepository.takeLegacyPlanLanding();
+        const upgradedPlan = bookkeepingRequested ? false : await ledgerRepository.takeLegacyPlanLanding();
         if (!cancelled && upgradedPlan && !repository && !initialWorkspace) {
           setWorkspace('planning');
           setPlanningOpened(true);
@@ -204,7 +205,7 @@ export function App({
     }
     void openLedger();
     return () => { cancelled = true; };
-  }, [ledgerRepository, repository, initialWorkspace, activity]);
+  }, [ledgerRepository, repository, initialWorkspace, bookkeepingRequested, activity]);
 
   useEffect(() => {
     if (!appOpenLogged.current) {
