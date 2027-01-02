@@ -201,7 +201,7 @@ test('Planning tab labels fit at 320px and Help returns to the page that opened 
   await page.addStyleTag({ content: '.app-shell-header .wordmark { letter-spacing: 1px; }' });
   const brand = (await page.locator('.brand').boundingBox())!;
   const settings = (await page.getByRole('button', { name: 'Backup & settings' }).boundingBox())!;
-  expect(Math.abs(settings.y - brand.y)).toBeLessThan(8);
+  expect(Math.abs((settings.y + settings.height / 2) - (brand.y + brand.height / 2))).toBeLessThan(2);
   expect(brand.x + brand.width).toBeLessThanOrEqual(settings.x);
   expect(settings.x + settings.width).toBeLessThanOrEqual(320);
   await page.getByRole('button', { name: 'Savings Plan', exact: true }).click();
