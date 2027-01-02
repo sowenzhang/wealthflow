@@ -11,7 +11,10 @@ and their regression tests remain in scope for compatibility.
 The product is a static website plus an installable, offline-capable PWA.
 It has no bank links, backend, analytics or required market feeds. Native
 packaging is not a supported target or release requirement. The website routes
-are `/` (landing), `/privacy/` (privacy and recovery), and `/app/` (noindex application).
+are `/` (landing), `/manual-expense-tracker/` (public expense-tracker page),
+`/privacy/` (privacy and recovery), and `/app/` (noindex application).
+The expense-tracker page opens Bookkeeping in the same app; local records are
+shared only when the browser and installed app use the same storage context.
 
 ## Read first
 
@@ -30,7 +33,7 @@ npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite. The public page is at `/`, privacy guidance at `/privacy/`, and the web app at `/app/`. Use `npm test`, `npm run lint`, and `npm run build` for checks. `npm run preview` serves the production build locally at `http://127.0.0.1:4173/`.
+Open the local URL printed by Vite. Public pages are at `/`, `/manual-expense-tracker/` and `/privacy/`; the web app is at `/app/`. Use `npm test`, `npm run lint`, and `npm run build` for checks. `npm run preview` serves the production build locally at `http://127.0.0.1:4173/`.
 
 For production offline use:
 

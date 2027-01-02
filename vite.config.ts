@@ -8,6 +8,7 @@ import type { Connect } from 'vite';
 const publicFiles: Record<string, [string, string]> = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/privacy/': ['privacy/index.html', 'text/html; charset=utf-8'],
+  '/manual-expense-tracker/': ['manual-expense-tracker/index.html', 'text/html; charset=utf-8'],
   '/site.css': ['site.css', 'text/css; charset=utf-8'],
   '/site.js': ['site.js', 'application/javascript; charset=utf-8'],
   '/demo-bookkeeping.png': ['demo-bookkeeping.png', 'image/png'],
@@ -77,7 +78,7 @@ export default defineConfig({
         skipWaiting: false,
         globPatterns: ['**/*.{js,css,html}'],
         navigateFallback: 'index.html',
-        navigateFallbackAllowlist: [/^\/app\/(?:index\.html)?(?:\?install=1)?$/],
+        navigateFallbackAllowlist: [/^\/app\/(?:index\.html)?(?:\?(?:install=1|workspace=bookkeeping))?$/],
         runtimeCaching: [],
       },
       devOptions: { enabled: false },

@@ -2,9 +2,9 @@
 
 ## Recommended deployment
 
-Proposed address https://wealthflow.minibreaks.io/ with a link from MiniBreaks. Serve the static production build with the public page at `/`, privacy guidance at `/privacy/`, and the application at `/app/`. The public page links to the app manifest and offers installation; when a prompt is unavailable or accepted it opens `/app/` so its offline assets can be prepared. Allow crawlers to read the app's `noindex` directive; the sitemap lists only public pages. No ongoing developer process, account service or financial API is required. Keep development and production data separate. Confirm DNS, TLS, hosting ownership, distribution rights and dependency notices before going live. No deployment has been performed.
+The owner reports that https://wealthflow.minibreaks.io/ is live, with a link from MiniBreaks. Serve the static production build with public pages at `/` and `/manual-expense-tracker/`, privacy guidance at `/privacy/`, and the application at `/app/`. The expense-tracker page opens Bookkeeping within the same app; it is not itself part of the app's offline scope. The public home page links to the app manifest and offers installation; when a prompt is unavailable or accepted it opens `/app/` so its offline assets can be prepared. Allow crawlers to read the app's `noindex` directive; the sitemap lists only public pages. No ongoing developer process, account service or financial API is required. Keep development and production data separate. Deployment alone does not establish that the checks below have been completed.
 
-**Public beta blocked:** although the application no longer imposes a 5 MiB backup limit, export and restore still process whole documents in memory. Full-capacity recovery on constrained devices has not been demonstrated. Local preview and simulated browser tests are not evidence of live HTTPS hosting, installation on physical devices, or production server-log privacy.
+**Outstanding verification:** although the application no longer imposes a 5 MiB backup limit, export and restore still process whole documents in memory. Full-capacity recovery on constrained devices has not been demonstrated. Local preview and simulated browser tests are not evidence of physical-device installation or production server-log privacy.
 
 ## Preparation status
 

@@ -3,6 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
+import { syntheticPlan } from '../fixtures';
 
 test('development serves the landing page and app at their public paths', async () => {
   const server = spawn(process.execPath, [join('node_modules', 'vite', 'bin', 'vite.js'), '--host', '127.0.0.1', '--port', '4492', '--strictPort'], { stdio: 'ignore' });
@@ -15,6 +16,7 @@ test('development serves the landing page and app at their public paths', async 
     expect(ready).toBe(true);
     expect(await (await fetch('http://127.0.0.1:4492/')).text()).toContain('Know where your money went');
     expect(await (await fetch('http://127.0.0.1:4492/privacy/')).text()).toContain('Privacy and recovery');
+    expect(await (await fetch('http://127.0.0.1:4492/manual-expense-tracker/')).text()).toContain('Track expenses manually');
     expect(await (await fetch('http://127.0.0.1:4492/app/')).text()).toContain('id="root"');
     expect((await fetch('http://127.0.0.1:4492/site.css')).headers.get('content-type')).toContain('text/css');
   } finally {
@@ -25,6 +27,8 @@ test('development serves the landing page and app at their public paths', async 
 test('public pages are indexable and lead to the private app', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: /Know where your money went/ })).toBeVisible();
+  await expect(page).toHaveTitle('Wealthflow – Free Manual Expense Tracker & Savings Planner');
+  await expect(page.locator('meta[name=description]')).toHaveAttribute('content', /offline use after an online visit/);
   await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', 'https://wealthflow.minibreaks.io/');
   await expect(page.locator('meta[name=robots]')).toHaveCount(0);
   await expect(page.locator('meta[property="og:image"]')).toHaveCount(1);
@@ -41,10 +45,13 @@ test('public pages are indexable and lead to the private app', async ({ page }) 
   await expect(page.locator('footer')).toHaveCSS('text-align', 'center');
   await expect(page.locator('#install').getByRole('link', { name: /privacy/i })).toHaveCount(0);
   await expect(page.locator('footer').getByRole('link', { name: 'Privacy & recovery' })).toBeVisible();
+  await expect(page.locator('footer').getByRole('link', { name: 'MiniBreaks' })).toHaveAttribute('href', 'https://minibreaks.io');
   const accessibility = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
   expect(accessibility.violations).toEqual([]);
   await page.getByRole('link', { name: 'Privacy & recovery' }).first().click();
   await expect(page.getByRole('heading', { name: 'Privacy and recovery' })).toBeVisible();
+  await expect(page.getByText('Normal web requests reach the hosting provider and may be logged.', { exact: false })).toBeVisible();
+  await expect(page.locator('footer').getByRole('link', { name: 'MiniBreaks' })).toHaveAttribute('href', 'https://minibreaks.io');
   await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', 'https://wealthflow.minibreaks.io/privacy/');
   await page.getByRole('link', { name: 'Start bookkeeping' }).first().click();
   await expect(page).toHaveURL(/\/app\/$/);
@@ -62,6 +69,127 @@ test('public pages are indexable and lead to the private app', async ({ page }) 
   const robots = await (await page.request.get('/robots.txt')).text();
   expect(robots).toContain('Allow: /');
   expect(robots).not.toContain('Disallow: /app/');
+});
+
+test('calendar and flow illustrations align side by side and fit on mobile', async ({ page }) => {
+  await page.goto('/manual-expense-tracker/');
+  const calendar = page.getByRole('figure', { name: 'A week in January 2027' });
+  const flow = page.getByRole('figure', { name: 'Recorded flow' });
+  for (const width of [1280, 720]) {
+    await page.setViewportSize({ width, height: 900 });
+    const calendarBox = await calendar.boundingBox();
+    const flowBox = await flow.boundingBox();
+    expect(calendarBox).not.toBeNull();
+    expect(flowBox).not.toBeNull();
+    expect(calendarBox!.y).toBeCloseTo(flowBox!.y, 0);
+    expect(calendarBox!.height).toBeCloseTo(flowBox!.height, 0);
+    const calendarNote = await calendar.locator('.view-illustration-note').boundingBox();
+    const flowNote = await flow.locator('.view-illustration-note').boundingBox();
+    expect(calendarNote!.y).toBeCloseTo(flowNote!.y, 0);
+  }
+  await page.setViewportSize({ width: 320, height: 900 });
+  const calendarBox = await calendar.boundingBox();
+  const flowBox = await flow.boundingBox();
+  expect(calendarBox!.y + calendarBox!.height).toBeLessThan(flowBox!.y);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test('the expense tracker page opens the shared ledger and its app link works offline', async ({ page, context }) => {
+  await page.goto('/app/');
+  await page.getByLabel('Amount (USD)').fill('12.25');
+  await page.getByLabel('Description (optional)').fill('Synthetic shared record');
+  await page.getByRole('button', { name: 'Save entry' }).click();
+  await expect(page.getByText('Synthetic shared record')).toBeVisible();
+  await page.getByRole('button', { name: 'Backup & settings' }).click();
+  await expect(page.getByText(/Offline reopening ready/)).toBeVisible();
+  await page.getByRole('button', { name: 'Back to Bookkeeping' }).click();
+  await page.getByRole('button', { name: 'Savings Plan', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Savings Plan', exact: true })).toHaveAttribute('aria-current', 'page');
+
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Explore manual expense tracking' }).click();
+  await expect(page).toHaveURL(/\/manual-expense-tracker\/$/);
+  await expect(page).toHaveTitle('Free Manual Expense Tracker | Wealthflow');
+  await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', 'https://wealthflow.minibreaks.io/manual-expense-tracker/');
+  await expect(page.locator('meta[name=robots]')).toHaveCount(0);
+  await expect(page.getByText(/Browser and app storage may be separate/)).toBeVisible();
+  const illustration = page.getByRole('figure', { name: /A month at a glance/ });
+  await expect(illustration.getByText('Illustration · synthetic data')).toBeVisible();
+  await expect(illustration.getByText('An illustration, not your records or live controls.')).toBeVisible();
+  await expect(illustration.locator('a, button, input')).toHaveCount(0);
+  const calendar = page.getByRole('figure', { name: 'A week in January 2027' });
+  const flow = page.getByRole('figure', { name: 'Recorded flow' });
+  await expect(calendar.getByText('Example daily expenses · $73.50 total')).toBeVisible();
+  await expect(calendar.getByRole('listitem')).toHaveCount(7);
+  await expect(flow.getByText('Remainder is not necessarily savings.')).toBeVisible();
+  await expect(flow.getByText('$100', { exact: true })).toBeVisible();
+  await expect(flow.getByText('$42.75')).toBeVisible();
+  await expect(flow.getByText('$18.50')).toBeVisible();
+  await expect(flow.getByText('$12.25')).toBeVisible();
+  await expect(flow.getByText('$26.50')).toBeVisible();
+  const uses = (await flow.locator('.flow-example-uses dd').allTextContents())
+    .map((amount) => Math.round(Number(amount.replace('$', '')) * 100));
+  expect(uses.reduce((sum, amount) => sum + amount, 0)).toBe(10000);
+  expect(uses.slice(0, -1).reduce((sum, amount) => sum + amount, 0)).toBe(7350);
+  await expect(page.locator('.tracker-views').locator('a, button, input')).toHaveCount(0);
+  const comparison = page.getByRole('table', { name: 'Expense tracker comparison' });
+  await expect(comparison.getByRole('columnheader', { name: 'YNAB' })).toBeVisible();
+  await expect(comparison.getByRole('columnheader', { name: 'Monarch' })).toBeVisible();
+  await expect(comparison.getByRole('row', { name: /Registration/ }).getByRole('cell').nth(1))
+    .toContainText('Not for local use');
+  const storage = comparison.getByRole('row', { name: /Where your data lives/ });
+  const storageCells = storage.getByRole('cell');
+  await expect(storageCells.nth(0)).toContainText('Stays in your browser; no cloud upload');
+  await expect(storageCells.nth(1)).toContainText('Local or optional server sync');
+  await expect(storageCells.nth(2)).toContainText('Cloud-stored; sync across devices');
+  await expect(storageCells.nth(3)).toContainText('Cloud-stored; sync across devices');
+  await expect(page.getByText(/Mint/)).toHaveCount(0);
+  const sitemap = await (await page.request.get('/sitemap.xml')).text();
+  expect(sitemap).toContain('https://wealthflow.minibreaks.io/manual-expense-tracker/');
+  expect(sitemap).not.toContain('https://wealthflow.minibreaks.io/app/');
+  await page.setViewportSize({ width: 320, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+  expect(await calendar.locator('.example-week').evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(false);
+  await expect(comparison.getByRole('rowheader', { name: 'Where your data lives' })).toBeVisible();
+  expect(await comparison.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(false);
+  const accessibility = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+  expect(accessibility.violations).toEqual([]);
+  await page.getByRole('link', { name: 'Open Wealthflow Bookkeeping' }).first().click();
+  await expect(page).toHaveURL(/\/app\/\?workspace=bookkeeping$/);
+  await expect(page.getByRole('button', { name: 'Bookkeeping', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByText('Synthetic shared record')).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('wealthflow.last-workspace.v2'))).toBe('planning');
+
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByText('Synthetic shared record')).toBeVisible();
+  await page.goto('/app/');
+  await expect(page.getByRole('button', { name: 'Savings Plan', exact: true })).toHaveAttribute('aria-current', 'page');
+});
+
+test('an explicit Bookkeeping link defers the one-time legacy Planning landing', async ({ page }) => {
+  await page.goto('/manual-expense-tracker/');
+  await page.evaluate(async (plan) => {
+    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('wealthflow', 1);
+      request.onupgradeneeded = () => { request.result.createObjectStore('plans'); };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const transaction = database.transaction('plans', 'readwrite');
+      transaction.objectStore('plans').put(plan, 'baseline');
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+    });
+    database.close();
+  }, syntheticPlan());
+  await page.getByRole('link', { name: 'Open Wealthflow Bookkeeping' }).first().click();
+  await expect(page.getByLabel('Amount (USD)')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Bookkeeping', exact: true })).toHaveAttribute('aria-current', 'page');
+  await page.goto('/app/');
+  await expect(page.getByRole('button', { name: 'Savings Plan', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('heading', { name: 'Your savings plan' })).toBeVisible();
 });
 
 test('the demo previews surround the hero and open a centered, keyboard-accessible viewer', async ({ page }) => {
