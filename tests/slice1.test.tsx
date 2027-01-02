@@ -124,6 +124,32 @@ describe('Slice 1 workflows', () => {
     expect((await repository.load())?.accounts).toHaveLength(2);
   });
 
+  it('accepts properly grouped starting cash without accepting ambiguous or excessive amounts', async () => {
+    const user = userEvent.setup();
+    const repository = createPlanRepository(crypto.randomUUID());
+    await repository.save(syntheticPlan());
+    render(<App repository={repository} today="2028-02-01" />);
+    await openSection(user, 'Accounts');
+    await user.click(await screen.findByRole('button', { name: 'Edit account Spendable fixture' }));
+    const amount = screen.getByLabelText('Starting cash (USD)');
+    for (const invalid of ['12,34', '1,,234', '1,234.567', '90,071,992,547,409.92']) {
+      await user.clear(amount);
+      await user.type(amount, invalid);
+      await user.click(screen.getByRole('button', { name: 'Save account' }));
+      expect(await screen.findByRole('alert')).toBeInTheDocument();
+      expect((await repository.load())?.accounts[0].startingCashCents).toBe(100000);
+    }
+    await user.clear(amount);
+    await user.type(amount, '1,234.56');
+    await user.click(screen.getByRole('button', { name: 'Save account' }));
+    await waitFor(async () => expect((await repository.load())?.accounts[0].startingCashCents).toBe(123456));
+    await user.click(screen.getByRole('button', { name: 'Edit account Spendable fixture' }));
+    await user.clear(screen.getByLabelText('Starting cash (USD)'));
+    await user.type(screen.getByLabelText('Starting cash (USD)'), '1,234');
+    await user.click(screen.getByRole('button', { name: 'Save account' }));
+    await waitFor(async () => expect((await repository.load())?.accounts[0].startingCashCents).toBe(123400));
+  });
+
   it('edits a schedule and rejects an edit that would orphan a recorded paycheck', async () => {
     const user = userEvent.setup();
     const repository = createPlanRepository(crypto.randomUUID());
