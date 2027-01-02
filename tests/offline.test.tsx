@@ -1,8 +1,9 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OfflineSupport } from '../src/features/OfflineSupport';
 import { App } from '../src/App';
+import { createLedgerRepository } from '../src/storage/ledgerRepository';
 import { createPlanRepository } from '../src/storage/repository';
 import { syntheticPlan } from './fixtures';
 import { openSettings } from './ui-helpers';
@@ -41,6 +42,35 @@ function workerFixture() {
 }
 
 describe('offline status and safe app updates', () => {
+  it('does not allow dismissing an update while activation is pending', async () => {
+    const user = userEvent.setup();
+    const fixture = workerFixture();
+    const header = document.createElement('header');
+    document.body.append(header);
+    const { unmount } = render(<OfflineSupport busy={false} hasUnsavedWork={false} enabled headerTarget={header} />);
+
+    await user.click(await screen.findByRole('button', { name: 'Update now' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm update & reload' }));
+    try {
+      expect(fixture.waiting.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+      expect(screen.getByRole('button', { name: 'Later' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Not now' })).toBeDisabled();
+      act(() => {
+        fixture.waiting.state = 'redundant';
+        fixture.waiting.dispatchEvent(new Event('statechange'));
+      });
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Later' })).toBeEnabled());
+      expect(screen.getByRole('alert')).toHaveTextContent('Could not activate the update');
+    } finally {
+      if (fixture.waiting.state !== 'redundant') act(() => {
+        fixture.waiting.state = 'redundant';
+        fixture.waiting.dispatchEvent(new Event('statechange'));
+      });
+      unmount();
+      header.remove();
+    }
+  });
+
   it('does not install or register workers in development builds', () => {
     const fixture = workerFixture();
     render(<OfflineSupport busy={false} hasUnsavedWork={false} enabled={false} />);
@@ -136,6 +166,70 @@ describe('offline status and safe app updates', () => {
     expect(screen.getByRole('heading', { name: 'Reload for the app update?' })).toHaveFocus();
     await user.click(screen.getByRole('button', { name: 'Not now' }));
     expect(fixture.waiting.postMessage).not.toHaveBeenCalled();
+  });
+
+  it('clears an expectation draft when its displayed default category is restored', async () => {
+    const user = userEvent.setup();
+    vi.stubEnv('PROD', true);
+    workerFixture();
+    render(<App databaseName={crypto.randomUUID()} initialWorkspace="bookkeeping" today="2027-01-15" />);
+    const update = await screen.findByRole('button', { name: 'Update now' });
+
+    await user.click(await screen.findByRole('button', { name: 'Monthly Forecast' }));
+    const form = await screen.findByRole('form', { name: 'Add expected item' });
+    const category = within(form).getByLabelText('Category');
+    expect(category).toHaveValue('default-expense-1');
+    await user.selectOptions(category, 'default-expense-2');
+    await waitFor(() => expect(update).toBeDisabled());
+    await user.selectOptions(category, 'default-expense-1');
+    await waitFor(() => expect(update).toBeEnabled());
+    const unload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(false);
+  });
+
+  it('retains the trip draft when saving trip mode fails', async () => {
+    const user = userEvent.setup();
+    const repository = createLedgerRepository(crypto.randomUUID());
+    await repository.load();
+    await repository.createTag({ id: 'trip-first', name: 'First synthetic trip', kind: 'trip', archived: false });
+    await repository.createTag({ id: 'trip-second', name: 'Second synthetic trip', kind: 'trip', archived: false });
+    vi.spyOn(repository, 'savePreference').mockRejectedValueOnce(new Error('Synthetic preference save failed'));
+    vi.stubEnv('PROD', true);
+    workerFixture();
+    render(<App ledgerRepository={repository} initialWorkspace="bookkeeping" today="2027-01-15" />);
+    const update = await screen.findByRole('button', { name: 'Update now' });
+
+    await user.selectOptions(await screen.findByLabelText('Tag new entries with'), 'trip-second');
+    fireEvent.change(screen.getByLabelText('Until (optional)'), { target: { value: '2027-02-01' } });
+    await waitFor(() => expect(update).toBeDisabled());
+    await user.click(screen.getByRole('button', { name: 'Start trip mode' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Synthetic preference save failed');
+    expect(screen.getByLabelText('Tag new entries with')).toHaveValue('trip-second');
+    expect(screen.getByLabelText('Until (optional)')).toHaveValue('2027-02-01');
+    expect(update).toBeDisabled();
+  });
+
+  it('clears a saved non-default trip choice after trip mode ends', async () => {
+    const user = userEvent.setup();
+    const repository = createLedgerRepository(crypto.randomUUID());
+    await repository.load();
+    await repository.createTag({ id: 'trip-first', name: 'First synthetic trip', kind: 'trip', archived: false });
+    await repository.createTag({ id: 'trip-second', name: 'Second synthetic trip', kind: 'trip', archived: false });
+    vi.stubEnv('PROD', true);
+    workerFixture();
+    render(<App ledgerRepository={repository} initialWorkspace="bookkeeping" today="2027-01-15" />);
+    const update = await screen.findByRole('button', { name: 'Update now' });
+
+    await user.selectOptions(await screen.findByLabelText('Tag new entries with'), 'trip-second');
+    await waitFor(() => expect(update).toBeDisabled());
+    await user.click(screen.getByRole('button', { name: 'Start trip mode' }));
+    expect(await screen.findByRole('group', { name: 'Trip mode' })).toHaveTextContent('Second synthetic trip');
+    await waitFor(() => expect(update).toBeEnabled());
+    await user.click(screen.getByRole('button', { name: 'End trip mode' }));
+    expect(await screen.findByLabelText('Tag new entries with')).toHaveValue('trip-first');
+    expect(screen.getByLabelText('Until (optional)')).toHaveValue('');
+    await waitFor(() => expect(update).toBeEnabled());
   });
 });
 

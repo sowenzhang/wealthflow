@@ -42,6 +42,10 @@ export function LedgerReviewPanel({
   const trips = tripTotals(ledger, month).filter((total) => !total.tag.archived || total.allDatesCents !== 0);
   const activeTrips = ledger.tags.filter((tag) => tag.kind === 'trip' && !tag.archived);
   const tripDraft = Boolean(!activeTrip && (tripEnd || (tripChoice && tripChoice !== activeTrips[0]?.id)));
+  const activeTripId = activeTrip?.tagId;
+  useEffect(() => {
+    if (activeTripId) { setTripChoice(''); setTripEnd(''); }
+  }, [activeTripId]);
   useEffect(() => { onDraftChange(tripDraft); }, [tripDraft, onDraftChange]);
   useEffect(() => () => onDraftChange(false), [onDraftChange]);
   const activeTripTag = activeTrip && ledger.tags.find((tag) => tag.id === activeTrip.tagId);
@@ -125,7 +129,6 @@ export function LedgerReviewPanel({
         event.preventDefault();
         const tagId = tripChoice || activeTrips[0].id;
         onStartTrip({ tagId, ...(tripEnd ? { endDate: tripEnd } : {}) });
-        setTripEnd('');
       }}>
         <label htmlFor="trip-mode-tag">Tag new entries with
           <select id="trip-mode-tag" value={tripChoice || activeTrips[0].id} disabled={busy} onChange={(event) => setTripChoice(event.target.value)}>

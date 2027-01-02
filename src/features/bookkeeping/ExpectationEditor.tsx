@@ -45,17 +45,19 @@ export function ExpectationEditor({ ledger, initial, defaultDate, busy, onSave, 
   const [error, setError] = useState('');
   const [errorField, setErrorField] = useState<'amount' | 'second' | 'end' | 'form'>();
   const baseline = useRef({ name, type, amount, categoryId, repeat, date, secondDay, weekendPolicy, endDate });
+  const categories = ledger.categories.filter((category) => category.kind === type && (!category.archived || category.id === initial?.categoryId));
+  const selectedCategory = categories.some((category) => category.id === categoryId) ? categoryId : categories[0]?.id ?? '';
+  const baselineCategory = categories.some((category) => category.id === baseline.current.categoryId)
+    ? baseline.current.categoryId : categories[0]?.id ?? '';
   const dirty = name !== baseline.current.name || type !== baseline.current.type || amount !== baseline.current.amount ||
-    categoryId !== baseline.current.categoryId || repeat !== baseline.current.repeat || date !== baseline.current.date ||
+    selectedCategory !== baselineCategory || repeat !== baseline.current.repeat || date !== baseline.current.date ||
     secondDay !== baseline.current.secondDay || weekendPolicy !== baseline.current.weekendPolicy || endDate !== baseline.current.endDate;
   useEffect(() => { onDraftChange(dirty); }, [dirty, onDraftChange]);
   useEffect(() => () => onDraftChange(false), [onDraftChange]);
   const prefix = initial ? `expectation-${initial.id}` : 'expectation-new';
-  const categories = ledger.categories.filter((category) => category.kind === type && (!category.archived || category.id === initial?.categoryId));
   const invalid = (field: typeof errorField, help?: string) => errorField === field
     ? { 'aria-invalid': true, 'aria-describedby': [help, `${prefix}-error`].filter(Boolean).join(' ') }
     : help ? { 'aria-describedby': help } : {};
-  const selectedCategory = categories.some((category) => category.id === categoryId) ? categoryId : categories[0]?.id ?? '';
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

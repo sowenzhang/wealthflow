@@ -62,6 +62,17 @@ test('upgrades between two builds and restores a combined backup offline', async
       preferences: [],
     },
   }, timestamp);
+  const replacementBackup = serializeBackupV2({
+    plan: { ...syntheticPlan(), displayName: 'Replacement synthetic plan' },
+    ledger: {
+      categories: defaultCategories,
+      tags: [{ id: 'replacement-tag', name: 'Replacement synthetic tag', kind: 'general', archived: false }],
+      transactions: [
+        { id: 'replacement-expense', localDate: '2027-01-15', type: 'expense', amount: '7.89', categoryId: 'default-expense-1', tagIds: ['replacement-tag'], note: 'Replacement synthetic expense', revision: 1, createdAt: timestamp, updatedAt: timestamp },
+      ],
+      preferences: [],
+    },
+  }, timestamp);
 
   try {
     await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
@@ -126,6 +137,22 @@ test('upgrades between two builds and restores a combined backup offline', async
     expect(exported.ledger.tags).toEqual(original.ledger.tags);
     expect(exported.ledger.transactions.reduce((sum: number, entry: { type: string; amount: string }) =>
       sum + (entry.type === 'income' ? 1 : -1) * Math.round(Number(entry.amount) * 100), 0)).toBe(8775);
+
+    await offline.getByLabel('Import ledger, combined or plan JSON').setInputFiles({
+      name: 'replacement-combined.json', mimeType: 'application/json', buffer: Buffer.from(replacementBackup),
+    });
+    await offline.getByRole('button', { name: 'Replace listed data' }).click();
+    await expect(offline.getByRole('status').filter({ hasText: 'Backup restored after explicit confirmation' })).toBeVisible();
+    const replacementDownload = offline.waitForEvent('download');
+    await offline.getByRole('button', { name: 'Export combined JSON' }).click();
+    const replacementFile = await (await replacementDownload).path();
+    if (!replacementFile) throw new Error('The replacement backup was not downloaded.');
+    const replaced = JSON.parse(await readFile(replacementFile, 'utf8'));
+    const replacement = JSON.parse(replacementBackup);
+    expect(replaced.plan).toEqual(replacement.plan);
+    expect(replaced.ledger).toEqual(replacement.ledger);
+    expect(replaced.plan).not.toEqual(exported.plan);
+    expect(replaced.ledger).not.toEqual(exported.ledger);
 
     await offline.getByLabel('Import ledger, combined or plan JSON').setInputFiles(file);
     await offline.getByRole('button', { name: 'Replace listed data' }).click();

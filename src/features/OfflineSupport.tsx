@@ -193,7 +193,7 @@ function WebOfflineSupport({ busy, hasUnsavedWork, headerTarget, enabled = impor
     <div><strong>A new version of Wealthflow is ready.</strong><p>Finish your current entry before updating.</p></div>
     <div className="row-actions">
       <button type="button" disabled={busy || working || hasUnsavedWork} onClick={(event) => { returnTo.current = event.currentTarget; setConfirming(true); }}>Update now</button>
-      <button type="button" className="secondary" onClick={() => { setDismissed(true); setConfirming(false); }}>Later</button>
+      <button type="button" className="secondary" disabled={working} onClick={() => { setDismissed(true); setConfirming(false); }}>Later</button>
     </div>
     {hasUnsavedWork && <p className="field-help">Finish or discard unsaved work before updating.</p>}
   </div>;

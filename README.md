@@ -52,6 +52,8 @@ npm run test:smoke
 
 Smoke tests build the production app, then verify offline reload/save/backup, multi-tab conflicts, a two-build update and recovery, install metadata/icons and automated WCAG checks at desktop/mobile sizes. The update rehearsal uses simulated Chromium, not an installed physical device. `npm run generate:icons` regenerates the original brand's local PNG/icon files.
 
+GitHub Actions runs lint, unit tests, the production build and Chromium smoke tests for pull requests and pushes to `main`.
+
 ## Deploy to a VPS
 
 Run `npm ci` and `npm run build`. Upload the **entire `dist/` directory** to the web root of `wealthflow.minibreaks.io`; do not upload only `dist/app/`. The output is static: no Node process or backend is required on the VPS. Configure the virtual host's document root to that directory (for example `/var/www/wealthflow`) and use a normal static-file handler, not a catch-all proxy to the Vite server. Keep `/` and `/privacy/` as directory indexes, serve `/app/` as its own directory, and return 404 for missing files instead of serving `index.html` for every URL. Serve `/app/manifest.webmanifest` as `application/manifest+json` and `/app/sw.js` as `application/javascript`; revalidate HTML, the worker and the manifest. Keep HTTPS enabled. See [hosting guidance](docs/wealthflow-v2/07-HOSTING.md) for migration and release checks.
