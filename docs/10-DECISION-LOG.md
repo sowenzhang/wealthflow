@@ -1,6 +1,9 @@
 # Decision Log
 
-Record changes here rather than letting coding assistants improvise requirements. Treat “proposed” as changeable defaults, and “confirmed” as core product direction.
+Historical decisions are retained for context; later decisions supersede earlier
+ones where they conflict. In particular, D-044/D-045 supersede D-001's exclusion
+of bookkeeping. The [v2 specifications](wealthflow-v2/00-START-HERE.md) describe
+the current product.
 
 | ID | State | Decision / rationale |
 |---|---|---|
@@ -85,3 +88,26 @@ The Savings Plan account list uses separated rows and account-type icons alongsi
 text labels. Starting cash accepts correctly grouped USD thousands as well as
 ungrouped amounts, while rejecting malformed groups and keeping exact-cent parsing
 and existing limits. Other cash-entry and persisted-data formats are unchanged.
+
+## D-065 — Update checks and build information
+
+Settings displays the package version, source revision, last successful update
+check, offline readiness and browser storage persistence. Automatic checks run
+only while visible and online and are throttled to six hours across foreground,
+reconnection and timer triggers; manual checks bypass the throttle. Checks do
+not activate updates. The check timestamp is local browser metadata, not part of
+financial backups. Builds without Git metadata show an unavailable revision.
+
+## D-066 — Documentation reconciliation
+
+The former architecture described IndexedDB version 1 as current, the README
+described version 2, and the records brief treated version 2 and expectations
+as future work. The implemented database is version 3: D-045 records the
+version-2 ledger migration and D-051 records version-3 expectations as recurring
+rules with derived occurrence state. Backup format versions remain separate.
+The Flow brief also described selected months as complete, while D-052 and the
+implementation use user-selected earlier months with records without assuming
+completeness. The legacy Planning requirements allowed “safe to spend” under
+some assumptions; the current contract does not use that label.
+The older brief's installation steps and B1 prompt were historical handoff
+material, not current setup. This reconciliation changes no product behavior.

@@ -27,4 +27,9 @@ Require confirmation of income, expense coverage and the remaining allowance, in
 
 ## Optional bridge
 
-Offer a reviewed estimate from selected complete months and categories with visible exclusions, divisor and source range. Require the user to choose what counts as essential. Copy a snapshot into Planning only on confirmation with a before/after diff. Retain undo. Never silently write back. Linking a recorded paycheck to a plan occurrence reuses one amount. Until reconciliation exists, keep views separate.
+Offer a reviewed estimate from user-selected earlier months with records and
+categories, showing the divisor and source range. Do not assume those months
+are complete. Require the user to choose what counts as essential. Copy a
+snapshot into Planning only on confirmation with a before/after diff. Retain
+undo. Never silently write back. Ledger and Planning paycheck reconciliation
+remains an [unimplemented proposal](08-INCOME-RECONCILIATION-DESIGN.md).

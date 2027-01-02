@@ -1,6 +1,6 @@
 # Interface specification
 
-Use the proportions of a printed financial statement with a fast keyboard editor. Keep the wordmark. Replace forest green throughout, including icons, focus states, chart series and the PWA manifest. Do not confine the change to a theme toggle.
+Use the proportions of a printed financial statement with a fast keyboard editor. Keep the wordmark and the v2 palette throughout, including icons, focus states, chart series and the PWA manifest.
 
 ## Visual system
 
@@ -31,7 +31,7 @@ Below 760 px use a single column. Put amount and category first, expand date, te
 
 ## Secondary views
 
-* Monthly review ranks categories, shows prior complete month and lets users exclude selected trips. Keep the excluded amount visible. A calendar provides daily totals and tap-to-edit. A matrix uses days as rows and categories as columns with drill-down into the same records.
+* Monthly review ranks categories, compares the previous month and lets users exclude selected trips. Keep the excluded amount visible. A calendar provides daily totals and tap-to-edit. A matrix uses days as rows and categories as columns with drill-down into the same records. Do not imply the previous month's records are complete.
 * Year view shows signed bars around zero and a table of all months. Label incomplete months, forecasts and missing data. Selecting a month opens the ledger.
 * Planning retains its existing editors, scenarios and drafts. Existing account prompts only appear here. A shared Backup & settings page replaces the workspace view and lets users choose ledger or Planning controls; returning preserves drafts and restores keyboard focus.
 * Trip dates are optional reference information. Reveal them only on request and explain that they do not restrict tagging purchases made outside the trip dates.

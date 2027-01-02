@@ -1,6 +1,6 @@
 # Wealthflow UX benchmark and targeted improvements
 
-> Historical planner-only UX benchmark, kept for reference. The current direction is in [Wealthflow v2](wealthflow-v2/00-START-HERE.md); Bookkeeping visualizations (ranked category bars, calendar, annual net) are planned for milestone B2.
+> Historical planner-only UX benchmark, kept for reference. [Wealthflow v2](wealthflow-v2/00-START-HERE.md) is the current product scope; B2 Bookkeeping visualizations are implemented.
 
 ## Scope
 Benchmark the existing `/` app and its Projection, Accounts, Income, Transfers,

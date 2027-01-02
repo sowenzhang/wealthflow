@@ -1,6 +1,6 @@
 # Implementation Plan — Narrow Vertical Slices
 
-> [Wealthflow v2 direction](wealthflow-v2/00-START-HERE.md) covers manual Bookkeeping, Planning and Flow. Earlier MVP scope, UI and task order below apply to the original planner. Preserve its calculation contracts and regression tests. The v2 brief describes planned work.
+> Historical Planning slice plan. [Wealthflow v2](wealthflow-v2/00-START-HERE.md) is the current product scope; keep the Planning calculation contracts and regression tests.
 
 Work in small, demonstrable increments. Do not generate a large app in one undifferentiated step. Before each slice: review product boundaries and relevant acceptance tests. After each slice: run checks, document decisions, show demo scenario, and list remaining gaps.
 
@@ -66,12 +66,12 @@ Production Playwright smoke tests cover offline reload/edit/forecast/export/impo
 
 Mobile store submission, market APIs, notifications, multi-device sync, brokerage connections, AI assistant, dividend/tax modeling, monetization, and native packaging.
 
-## Current Slice 6 — Public website and installable PWA
+## Slice 6 — Public website and installable PWA
 
 Publish the static website at `/`, privacy and recovery guidance at `/privacy/`,
 and the existing noindex application at `/app/`. Installation is optional.
-Use S with prior L/R preserved. Live HTTPS and physical browser/device
-installation and offline certification remain separate release work.
+Use S with prior L/R preserved. The site is live; physical browser/device and
+other outstanding deployment checks are tracked in the [hosting checklist](wealthflow-v2/07-HOSTING.md).
 
 ## Completion checklist each slice
 
@@ -82,7 +82,3 @@ installation and offline certification remain separate release work.
 - User-facing labels distinguish actual, projected, and hypothetical amounts.
 - Unit tests/lint/build run and results are reported truthfully; no passing claims without runs.
 - Commit-sized deliverable and short summary of what changed and what is intentionally deferred.
-
-## First suggested prompt to the coding CLI
-
-> Read the repository instructions and `docs/01-PRODUCT-VISION.md` through `docs/09-IMPLEMENTATION-PLAN.md`. Implement **Slice 0** only, following the defined local-first architecture. Avoid adding features outside the three Wealthflow questions. Add tests, run validations, and report any design decisions and gaps. After Slice 0, stop and summarize.

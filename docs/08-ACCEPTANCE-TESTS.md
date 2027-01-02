@@ -1,6 +1,6 @@
 # Acceptance Scenarios (Given / When / Then)
 
-> [Wealthflow v2 direction](wealthflow-v2/00-START-HERE.md) covers manual Bookkeeping, Planning and Flow. Earlier MVP scope, UI and task order below apply to the original planner. Preserve its calculation contracts and regression tests. The v2 brief describes planned work.
+> [Wealthflow v2](wealthflow-v2/00-START-HERE.md) is the current product scope. Retain the Planning regression cases below alongside the [v2 acceptance tests](wealthflow-v2/06-TESTS.md).
 
 These are durable product contracts. Build unit tests around them and add integration/UI tests where relevant. Dollar figures below are illustrative fixtures, **not** the user's personal finances.
 

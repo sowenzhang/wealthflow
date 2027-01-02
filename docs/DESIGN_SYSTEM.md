@@ -40,7 +40,7 @@ show only their editor and compact saved context. Desktop retains top tabs and
 full-width saved results below the editor. Starting a task by bottom navigation
 returns its screen to the top without discarding fields.
 Keep task editors mounted and mark preserved drafts; forecasts exclude drafts.
-Settings/backup and extra detail are secondary disclosures.
+Backup & settings is a shared page; extra detail uses secondary disclosures.
 Use saved-plan confirmation for scenario apply and destructive restore/reset.
 Report validation and persistence failures explicitly near the affected work.
 

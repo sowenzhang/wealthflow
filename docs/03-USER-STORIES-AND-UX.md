@@ -1,6 +1,6 @@
 # User Stories and UX Specification
 
-> [Wealthflow v2 direction](wealthflow-v2/00-START-HERE.md) covers manual Bookkeeping, Planning and Flow. Earlier MVP scope, UI and task order below apply to the original planner. Preserve its calculation contracts and regression tests. The v2 brief describes planned work.
+> [Wealthflow v2](wealthflow-v2/00-START-HERE.md) is the current product scope. This document retains Planning UX context; older UI and task-order assumptions are historical.
 
 ## User stories, ordered by value
 
@@ -13,7 +13,7 @@
 
 ## Information architecture
 
-**Owner-directed layout revision (superseding the Slices 2/3 disclosures):** one full-viewport Plan workspace, not a centered website or disconnected feature pages. Projection is the default tab for configured plans; Accounts, Income, Transfers and Purchases are task tabs with keyboard arrow/Home/End navigation. Keep editors mounted when switching tabs, show `draft kept`, and preserve fields/month selection. Saved results occupy the full width below an active editor; a compact context strip also summarizes saved results while editing. Projection leads with the accumulation chart, with confidence/holdings below and exact tables on demand. Only the document scrolls vertically; wide tables scroll horizontally on small screens. Settings/backup and scenarios remain secondary disclosures. No hero, aspirational copy, placeholder answers, or narrow independently scrolling forecast sidebar.
+**Owner-directed layout revision (superseding the Slices 2/3 disclosures):** one full-viewport Plan workspace, not a centered website or disconnected feature pages. Projection is the default tab for configured plans; Accounts, Income, Transfers and Purchases are task tabs with keyboard arrow/Home/End navigation. Keep editors mounted when switching tabs, show `draft kept`, and preserve fields/month selection. Saved results occupy the full width below an active editor; a compact context strip also summarizes saved results while editing. Projection leads with the accumulation chart, with confidence/holdings below and exact tables on demand. Only the document scrolls vertically; wide tables scroll horizontally on small screens. Backup & settings is a shared page; scenarios remain secondary disclosures. No hero, aspirational copy, placeholder answers, or narrow independently scrolling forecast sidebar.
 
 **Owner-directed phone app behavior:** at phone widths, the five task tabs form a
 fixed bottom bar with safe-area and content clearance. Users can switch from any
@@ -54,7 +54,7 @@ Once calculation slices exist, present the three answers concisely without marke
 2. `How much will I accumulate?` → contributions-only forecast by destination plus hypothetical growth separately.
 3. `How much will I own?` → short list of top recurring asset plans with units and values; navigate to all.
 
-When supported: `Income left after automations` and, only if expense reserve and buffer were specified, a separate `Estimated comfortable amount`. Include next scheduled activity and projection chart only when useful and implemented. Never mistake the sum of all future income for account net worth.
+Show remaining income with its assumptions and include next scheduled activity and projection chart when useful. Never mistake the sum of all future income for account net worth or label the remainder as safe to spend.
 
 The current workspace uses `Unallocated income before living expenses` or `Estimated remaining after essential reserve`, not a guaranteed spending label. Saved-result period, contribution-only/hypothetical mode, independent cash/buffer warnings and draft exclusion must stay explicit. Account/holding detail, monthly rates and ledger attempts use progressive disclosure rather than new pages.
 
@@ -69,7 +69,7 @@ This is a **documentation-based workflow comparison**, not hands-on timed usabil
 
 The prior four-view UI scored 25/40 in a heuristic inspection, with 3/8 cognitive-load checks failing: cross-screen grouping, recall, and editing-context loss. These are qualitative design judgments, not participant measurements. Preserve the fixes for retained drafts, persistent saved results, funding selectors with account names/starting cash, linked-income labels with cadence and on-demand detail. The owner's later feedback restores task tabs without restoring the original context-loss behavior.
 
-While a section's editor is open, competing edit/pause/delete actions in that section are unavailable until Save or Cancel, preventing accidental replacement of its draft. Editors in other sections may still be used; saving account cash preserves positions subsequently saved elsewhere. Import replacement is the explicit exception that clears all drafts.
+While a section's editor is open, competing edit/pause/delete actions in that section are unavailable until Save or Cancel, preventing accidental replacement of its draft. Editors in other sections may still be used; saving account cash preserves positions subsequently saved elsewhere. Import replacement clears drafts in the sections it replaces.
 
 Settings drafts have an explicit `Discard settings changes` action: restore every field from the current saved plan, clear errors/draft guards, and keep unapplied scenario work without writing storage. The next-paycheck shortcut remains repeatable after cancelling its inline editor.
 

@@ -1,8 +1,9 @@
 # Wealthflow — Product Vision
 
-> [Wealthflow v2 direction](wealthflow-v2/00-START-HERE.md) covers manual Bookkeeping, Planning and Flow. Earlier MVP scope, UI and task order below apply to the original planner. Preserve its calculation contracts and regression tests. The v2 brief describes planned work.
+> [Wealthflow v2](wealthflow-v2/00-START-HERE.md) is the current product scope. This document retains Planning contracts; older scope, UI and task-order assumptions are historical.
 
-**Status:** Product direction approved for personal-first MVP.  
+**Status:** Live, local-first product; see [delivery status](wealthflow-v2/05-DELIVERY.md).
+
 **One-line promise:** Save with confidence. See your future.
 
 ## The problem
@@ -29,7 +30,7 @@ Users should finish a short session feeling informed and confident about startin
 
 ## Guiding principles
 
-- Schedule-first instead of transaction-first.
+- Planning is schedule-first; Bookkeeping supports manual transactions independently.
 - Three answers above the fold, with optional detail behind them.
 - Contributions and hypothetical market growth must always be visually distinct.
 - Accounts and assets are different entities; an account transfer is not the same as buying a stock.

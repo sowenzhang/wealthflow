@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { version } from '../package.json';
 import { OfflineSupport } from '../src/features/OfflineSupport';
 import { App } from '../src/App';
 import { defaultCategories } from '../src/domain/ledger';
@@ -24,7 +25,7 @@ afterEach(() => {
   else Reflect.deleteProperty(navigator, 'storage');
 });
 
-function workerFixture() {
+function workerFixture(waitingPresent = true) {
   const active = Object.assign(new EventTarget(), {
     state: 'activated', scriptURL: new URL('sw.js', document.baseURI).href,
   });
@@ -32,7 +33,7 @@ function workerFixture() {
     state: 'installed', postMessage: vi.fn(),
   });
   const registration = Object.assign(new EventTarget(), {
-    active, waiting, installing: undefined, update: vi.fn().mockResolvedValue(undefined),
+    active, waiting: waitingPresent ? waiting : undefined, installing: undefined, update: vi.fn().mockResolvedValue(undefined),
   });
   const serviceWorker = Object.assign(new EventTarget(), {
     getRegistration: vi.fn().mockResolvedValue(registration),
@@ -44,6 +45,113 @@ function workerFixture() {
 }
 
 describe('offline status and safe app updates', () => {
+  it('shows build information, storage persistence and the last successful check after reopening', async () => {
+    const user = userEvent.setup();
+    workerFixture(false);
+    Object.defineProperty(navigator, 'storage', { configurable: true, value: {
+      persisted: vi.fn().mockResolvedValue(true),
+    } });
+    const { unmount } = render(<OfflineSupport busy={false} hasUnsavedWork={false} enabled />);
+    expect(screen.getByText('Version').nextElementSibling).toHaveTextContent(version);
+    expect(screen.getByText('Build').nextElementSibling).toHaveTextContent(__BUILD_REVISION__);
+    expect(await screen.findByText('Persistent')).toBeVisible();
+    expect(screen.getByText('Last update check').nextElementSibling).toHaveTextContent('Not checked yet');
+    await user.click(await screen.findByRole('button', { name: 'Check for app update' }));
+    await waitFor(() => expect(screen.getByText('Last update check').nextElementSibling).not.toHaveTextContent('Not checked yet'));
+    const checked = screen.getByText('Last update check').nextElementSibling?.textContent;
+    unmount();
+    render(<OfflineSupport busy={false} hasUnsavedWork={false} enabled />);
+    await waitFor(() => expect(screen.getByText('Last update check').nextElementSibling).toHaveTextContent(checked!));
+  });
+
+  it('removes the check-requested message when an update becomes ready', async () => {
+    const user = userEvent.setup();
+    const fixture = workerFixture(false);
+    render(<OfflineSupport busy={false} hasUnsavedWork={false} enabled />);
+    await user.click(await screen.findByRole('button', { name: 'Check for app update' }));
+    expect(await screen.findByText(/Update check requested/)).toBeVisible();
+    const installing = Object.assign(new EventTarget(), { state: 'installing' });
+    Object.defineProperty(fixture.registration, 'installing', { configurable: true, value: installing });
+    act(() => {
+      fixture.registration.dispatchEvent(new Event('updatefound'));
+      installing.state = 'installed';
+      installing.dispatchEvent(new Event('statechange'));
+    });
+    expect(await screen.findByText(/A new app version is ready/)).toBeVisible();
+    expect(screen.queryByText(/Update check requested/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Check for app update' }));
+    expect(screen.queryByText(/Update check requested/)).not.toBeInTheDocument();
+  });
+
+  it('reports an automatic check failure without recording a successful check', async () => {
+    const fixture = workerFixture(false);
+    fixture.registration.update.mockRejectedValueOnce(new Error('Synthetic network failure'));
+    render(<OfflineSupport busy={false} hasUnsavedWork={false} enabled />);
+    await screen.findByRole('button', { name: 'Check for app update' });
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not check for updates');
+    expect(screen.getByText('Last update check').nextElementSibling).toHaveTextContent('Not checked yet');
+  });
+
+  it('throttles foreground and online checks and checks every six active hours', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2027-01-15T12:00:00Z'));
+    const fixture = workerFixture(false);
+    const online = Object.getOwnPropertyDescriptor(navigator, 'onLine');
+    const visibility = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+    let isOnline = true;
+    let isVisible = true;
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => isOnline });
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => isVisible ? 'visible' : 'hidden' });
+    try {
+      await act(async () => { render(<OfflineSupport busy={false} hasUnsavedWork={false} enabled />); });
+      expect(fixture.registration.update).not.toHaveBeenCalled();
+      isVisible = false;
+      await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+      isVisible = true;
+      await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+      expect(fixture.registration.update).toHaveBeenCalledTimes(1);
+      await act(async () => { window.dispatchEvent(new Event('online')); });
+      expect(fixture.registration.update).toHaveBeenCalledTimes(1);
+      await act(async () => { await vi.advanceTimersByTimeAsync(6 * 60 * 60 * 1000 - 1); });
+      expect(fixture.registration.update).toHaveBeenCalledTimes(1);
+      await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+      expect(fixture.registration.update).toHaveBeenCalledTimes(2);
+      isVisible = false;
+      await act(async () => { document.dispatchEvent(new Event('visibilitychange')); await vi.advanceTimersByTimeAsync(6 * 60 * 60 * 1000); });
+      expect(fixture.registration.update).toHaveBeenCalledTimes(2);
+      isOnline = false;
+      isVisible = true;
+      await act(async () => { window.dispatchEvent(new Event('offline')); document.dispatchEvent(new Event('visibilitychange')); });
+      expect(fixture.registration.update).toHaveBeenCalledTimes(2);
+      isOnline = true;
+      await act(async () => { window.dispatchEvent(new Event('online')); });
+      expect(fixture.registration.update).toHaveBeenCalledTimes(3);
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Check for app update' })); });
+      expect(fixture.registration.update).toHaveBeenCalledTimes(4);
+      vi.setSystemTime(Date.now() + 6 * 60 * 60 * 1000);
+      await act(async () => { window.dispatchEvent(new Event('focus')); });
+      expect(fixture.registration.update).toHaveBeenCalledTimes(5);
+      vi.setSystemTime(Date.now() + 6 * 60 * 60 * 1000);
+      await act(async () => {
+        window.dispatchEvent(new StorageEvent('storage', {
+          key: 'wealthflow.last-update-check', newValue: new Date().toISOString(),
+        }));
+        window.dispatchEvent(new Event('focus'));
+      });
+      expect(fixture.registration.update).toHaveBeenCalledTimes(5);
+      await act(async () => { await vi.advanceTimersByTimeAsync(6 * 60 * 60 * 1000); });
+      expect(fixture.registration.update).toHaveBeenCalledTimes(6);
+      expect(fixture.waiting.postMessage).not.toHaveBeenCalled();
+    } finally {
+      if (online) Object.defineProperty(navigator, 'onLine', online);
+      else Reflect.deleteProperty(navigator, 'onLine');
+      if (visibility) Object.defineProperty(document, 'visibilityState', visibility);
+      else Reflect.deleteProperty(document, 'visibilityState');
+      vi.useRealTimers();
+    }
+  });
+
   it.each(['draft', 'busy'] as const)('defers reload if %s starts while an update activates', async (reason) => {
     const user = userEvent.setup();
     const fixture = workerFixture();

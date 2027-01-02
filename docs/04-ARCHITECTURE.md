@@ -1,6 +1,6 @@
 # Architecture — Local-first Forecasting Utility
 
-> [Wealthflow v2 direction](wealthflow-v2/00-START-HERE.md) covers manual Bookkeeping, Planning and Flow. Earlier MVP scope, UI and task order below apply to the original planner. Preserve its calculation contracts and regression tests. The v2 brief describes planned work.
+> [Wealthflow v2](wealthflow-v2/00-START-HERE.md) is the current product scope. This document retains Planning architecture and calculation contracts; older UI and task-order assumptions are historical.
 
 ## Technical direction
 
@@ -12,7 +12,7 @@
 
 **Implemented offline delivery:** `vite-plugin-pwa`/Workbox generates a production-only, first-party static app-shell precache and scoped navigation fallback. No runtime cache or financial API route exists. Manifest/local icons support installation on HTTPS/localhost; the development server does not register a worker. Explicit update activation reloads only the confirming tab, never automatically other clients or a tab with pending edits/scenario work.
 
-**Implemented storage/version boundary:** IndexedDB structure 1 stores validated schema-1 plan inputs. Repository `save` performs a transactional compare-and-save against its loaded baseline; `replace` is reserved for confirmed import/reset. Unsupported or damaged data fails visibly, without deletion. Known legacy calculation markers are allowed only with currently valid schema-1 inputs. Unknown future versions have no guessed migration. A future migration must be a named, tested, non-destructive transformation with failure rollback.
+**Implemented storage/version boundary:** IndexedDB is at version 3; it stores schema-1 plan inputs and ledger records. See [records and migration](wealthflow-v2/03-RECORDS.md) for the version history. Plan repository `save` performs a transactional compare-and-save against its loaded baseline; `replace` is reserved for confirmed import/reset. Unsupported or damaged data fails visibly, without deletion. Known legacy calculation markers are allowed only with currently valid schema-1 inputs. Unknown future versions have no guessed migration. A future migration must be a named, tested, non-destructive transformation with failure rollback.
 
 ## Logical layers
 
@@ -21,17 +21,6 @@
 3. **Pure domain modules:** recurrence expansion, transfer ledger, asset lot simulation, affordability/rate computation, result aggregation.
 4. **Persistence adapter:** versioned storage and migrations; export/import; no direct component-to-storage coupling.
 5. **Optional future data service:** consented market prices, behind an interface; not connected or required in V1.
-
-## Suggested *future* source layout (do not create until implementation)
-
-- `src/app/` routes or view composition; `src/features/overview|accounts|schedules|scenarios/`.
-- `src/domain/models/` data types and validation.
-- `src/domain/schedules/` recurrence expansion.
-- `src/domain/forecast/` timeline ledger and investment simulator.
-- `src/domain/metrics/` saving rate, unallocated income, projected buffer.
-- `src/storage/` IndexedDB adapter, backup format, migrations.
-- `src/components/` reusable forms, money formatting, charts.
-- `tests/unit/`, `tests/integration/`, `tests/e2e/`.
 
 ## Core forecast pipeline
 

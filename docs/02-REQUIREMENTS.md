@@ -1,6 +1,6 @@
 # Product Requirements Document (MVP)
 
-> [Wealthflow v2 direction](wealthflow-v2/00-START-HERE.md) covers manual Bookkeeping, Planning and Flow. Earlier MVP scope, UI and task order below apply to the original planner. Preserve its calculation contracts and regression tests. The v2 brief describes planned work.
+> [Wealthflow v2](wealthflow-v2/00-START-HERE.md) is the current product scope. This document retains Planning contracts; older scope, UI and task-order assumptions are historical.
 
 ## Actors and assumptions
 
@@ -9,7 +9,7 @@ One local user per installation. USD in MVP, but the design must not embed `$` i
 ## P0 — Must have
 
 ### R1. Setup and starting state
-- First run asks for a projection start date, the user's spendable cash account, and optional current cash balance.
+- Planning setup uses a projection start date, a spendable cash account and an optional current cash balance. Fresh installs open Bookkeeping without requiring this setup.
 - Let user create multiple named destinations, each of type `savings`, `brokerage`, `529`, or `other savings goal`; checking/spendable accounts remain distinct.
 - Allow starting cash balances for each account; optionally enter existing positions by symbol, units, and manual reference price. Starting wealth and future contributions must not be conflated.
 - Entire experience works without registering, linking institutions, or downloading market data.
@@ -38,7 +38,7 @@ One local user per installation. USD in MVP, but the design must not embed `$` i
 - **Am I saving enough?** Show saving + investing contribution rate as percent of take-home income over selected period. Compare to user-set target and indicate whether schedule appears *affordable under entered assumptions*. No universal target or financial advice.
 - **How much will I accumulate?** Show starting balances, new contributions, optional hypothetical growth, and projected balances by destination for horizons: 3 months, 6 months, 1 year, 3 years, and 5 years. User can choose custom dates later.
 - **How much will I own?** Per-investment detail: recurrence, contributed dollars, estimated share/units purchased, optional starting units, estimated future value under chosen assumptions.
-- **How much is left?** Distinguish `unallocated income` from `comfortable spending estimate`. Do not label anything “safe to spend” unless the user entered a minimal recurring expenses reserve and cash buffer.
+- **How much is left?** Distinguish `unallocated income` from an estimate after the essential-expense reserve. Never label it “safe to spend.”
 
 ### R6. Confidence and scenarios
 - User can set a desired savings-rate target (optional) and minimum spendable-account cash buffer (optional).

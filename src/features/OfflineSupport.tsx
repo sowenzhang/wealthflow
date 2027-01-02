@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { isTauri } from '@tauri-apps/api/core';
 
@@ -6,6 +6,13 @@ type InstallPrompt = Event & {
   prompt(): Promise<void>;
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 };
+const UPDATE_INTERVAL = 6 * 60 * 60 * 1000;
+const LAST_UPDATE_CHECK = 'wealthflow.last-update-check';
+function parseCheckTime(value: string): number {
+  const timestamp = Date.parse(value);
+  if (!Number.isFinite(timestamp) || timestamp > Date.now()) throw new Error('Invalid update check time');
+  return timestamp;
+}
 function isInstallPrompt(event: Event): event is InstallPrompt {
   return 'prompt' in event && typeof event.prompt === 'function' &&
     'userChoice' in event && event.userChoice instanceof Promise;
@@ -52,6 +59,12 @@ function WebOfflineSupport({ busy, hasUnsavedWork, headerTarget, enabled = impor
   const [installed, setInstalled] = useState(() => window.matchMedia?.('(display-mode: standalone)').matches ??
     ('standalone' in navigator && navigator.standalone === true));
   const [working, setWorking] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [lastCheck, setLastCheck] = useState<number>();
+  const [historyError, setHistoryError] = useState('');
+  const [checkError, setCheckError] = useState('');
+  const [checkMessage, setCheckMessage] = useState('');
+  const [storageStatus, setStorageStatus] = useState<'checking' | 'persistent' | 'best-effort' | 'unavailable' | 'error'>('checking');
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [confirming, setConfirming] = useState(false);
@@ -59,9 +72,45 @@ function WebOfflineSupport({ busy, hasUnsavedWork, headerTarget, enabled = impor
   const heading = useRef<HTMLHeadingElement>(null);
   const returnTo = useRef<HTMLButtonElement>(null);
   const safety = useRef({ busy, hasUnsavedWork });
+  const readyUpdate = useRef(false);
+  const storageRequest = useRef(0);
+  const lastAttempt = useRef<number | undefined>(undefined);
+  const checkingRef = useRef(false);
+  const scheduleCheck = useRef<() => void>(() => {});
 
   useLayoutEffect(() => { safety.current = { busy, hasUnsavedWork }; }, [busy, hasUnsavedWork]);
+  useLayoutEffect(() => { readyUpdate.current = updateAvailable; }, [updateAvailable]);
   useEffect(() => { if (confirming) heading.current?.focus(); }, [confirming]);
+  useEffect(() => { if (updateAvailable) setCheckMessage(''); }, [updateAvailable]);
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(LAST_UPDATE_CHECK);
+      if (saved !== null) {
+        const timestamp = parseCheckTime(saved);
+        setLastCheck(timestamp);
+        lastAttempt.current = timestamp;
+      }
+    } catch { setHistoryError('Update-check history is unavailable in this browser.'); }
+    const historyChanged = (event: StorageEvent) => {
+      if (event.key !== LAST_UPDATE_CHECK && event.key !== null) return;
+      try {
+        const timestamp = event.newValue === null ? undefined : parseCheckTime(event.newValue);
+        setLastCheck(timestamp);
+        if (timestamp !== undefined) lastAttempt.current = Math.max(lastAttempt.current ?? 0, timestamp);
+        setHistoryError('');
+        scheduleCheck.current();
+      } catch { setHistoryError('Update-check history is unavailable in this browser.'); }
+    };
+    window.addEventListener('storage', historyChanged);
+    let cancelled = false;
+    const request = ++storageRequest.current;
+    if (!navigator.storage?.persisted) setStorageStatus('unavailable');
+    else void navigator.storage.persisted().then(
+      (persistent) => { if (!cancelled && storageRequest.current === request) setStorageStatus(persistent ? 'persistent' : 'best-effort'); },
+      () => { if (!cancelled && storageRequest.current === request) setStorageStatus('error'); },
+    );
+    return () => { cancelled = true; window.removeEventListener('storage', historyChanged); };
+  }, []);
   useEffect(() => {
     const network = () => setOnline(navigator.onLine);
     window.addEventListener('online', network);
@@ -132,16 +181,62 @@ function WebOfflineSupport({ busy, hasUnsavedWork, headerTarget, enabled = impor
     return () => { cancelled = true; cleanup.forEach((remove) => remove()); };
   }, [enabled]);
 
-  async function checkUpdate() {
-    if (!registration) return;
-    setWorking(true); setError(''); setMessage('');
+  const checkUpdate = useCallback(async (manual: boolean) => {
+    if (!registration || !navigator.onLine || checkingRef.current) return;
+    const now = Date.now();
+    if (!manual && lastAttempt.current !== undefined && now - lastAttempt.current < UPDATE_INTERVAL) return;
+    lastAttempt.current = now;
+    checkingRef.current = true;
+    setChecking(true); setCheckError(''); setCheckMessage('');
     try {
       await registration.update();
-      setMessage('Update check requested. A new version will appear here when its assets are ready.');
+      const checkedAt = Date.now();
+      setLastCheck(checkedAt);
+      try {
+        window.localStorage.setItem(LAST_UPDATE_CHECK, new Date(checkedAt).toISOString());
+        setHistoryError('');
+      } catch { setHistoryError('Update-check history could not be saved in this browser.'); }
+      if (manual && !readyUpdate.current) setCheckMessage('Update check requested. A new version will appear here when its assets are ready.');
     } catch {
-      setError('Could not check for updates. Reconnect and retry; the current offline app and saved data are unchanged.');
-    } finally { setWorking(false); }
-  }
+      setCheckError('Could not check for updates. Reconnect and retry; the current offline app and saved data are unchanged.');
+    } finally {
+      checkingRef.current = false;
+      setChecking(false);
+      scheduleCheck.current();
+    }
+  }, [registration]);
+
+  useEffect(() => {
+    if (!enabled || !registration) return;
+    let timer: number | undefined;
+    const schedule = () => {
+      window.clearTimeout(timer);
+      if (!navigator.onLine || document.visibilityState !== 'visible') return;
+      const remaining = lastAttempt.current === undefined ? UPDATE_INTERVAL
+        : Math.max(0, lastAttempt.current + UPDATE_INTERVAL - Date.now());
+      timer = window.setTimeout(() => { void checkUpdate(false); }, remaining);
+    };
+    const trigger = () => {
+      if (navigator.onLine && document.visibilityState === 'visible' &&
+          (lastAttempt.current === undefined || Date.now() - lastAttempt.current >= UPDATE_INTERVAL)) {
+        void checkUpdate(false);
+      } else schedule();
+    };
+    scheduleCheck.current = schedule;
+    window.addEventListener('focus', trigger);
+    window.addEventListener('online', trigger);
+    window.addEventListener('offline', schedule);
+    document.addEventListener('visibilitychange', trigger);
+    schedule();
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('focus', trigger);
+      window.removeEventListener('online', trigger);
+      window.removeEventListener('offline', schedule);
+      document.removeEventListener('visibilitychange', trigger);
+      scheduleCheck.current = () => {};
+    };
+  }, [enabled, registration, checkUpdate]);
 
   async function update() {
     if (!registration || busy || hasUnsavedWork) {
@@ -179,11 +274,16 @@ function WebOfflineSupport({ busy, hasUnsavedWork, headerTarget, enabled = impor
       if (!navigator.storage?.persist) {
         setMessage('This browser does not offer persistent-storage requests. Keep a file backup.');
       } else {
+        storageRequest.current++;
         const granted = await navigator.storage.persist();
+        setStorageStatus(granted ? 'persistent' : 'best-effort');
         setMessage(granted ? 'Persistent storage granted. Browser cleanup or device loss can still remove data; keep a backup.'
           : 'Persistent storage was not granted. Your data still saves locally; keep a file backup.');
       }
-    } catch { setError('Could not request persistent storage. Keep a file backup; no saved data was changed.'); }
+    } catch {
+      setStorageStatus('error');
+      setError('Could not request persistent storage. Keep a file backup; no saved data was changed.');
+    }
     finally { setWorking(false); }
   }
 
@@ -206,6 +306,15 @@ function WebOfflineSupport({ busy, hasUnsavedWork, headerTarget, enabled = impor
   return <section className="offline-support" aria-labelledby="offline-title" aria-busy={working}>
     {headerTarget && createPortal(<>{headerNotice}{confirmation}</>, headerTarget)}
     <h2 id="offline-title" tabIndex={-1}>Offline & installation</h2>
+    <h3>Application information</h3>
+    <dl className="app-information">
+      <div><dt>Version</dt><dd>{__APP_VERSION__}</dd></div>
+      <div><dt>Build</dt><dd>{__BUILD_REVISION__}</dd></div>
+      <div><dt>Last update check</dt><dd>{lastCheck === undefined ? 'Not checked yet' : new Date(lastCheck).toLocaleString()}</dd></div>
+      <div><dt>Offline status</dt><dd>{status === 'ready' ? 'Ready' : status === 'preparing' ? 'Preparing' : status === 'development' ? 'Development mode' : status === 'unsupported' ? 'Unsupported' : 'Not ready'}</dd></div>
+      <div><dt>Storage</dt><dd>{storageStatus === 'checking' ? 'Checking' : storageStatus === 'persistent' ? 'Persistent' : storageStatus === 'best-effort' ? 'Not persistent' : storageStatus === 'unavailable' ? 'Unavailable' : 'Could not determine'}</dd></div>
+    </dl>
+    {historyError && <p className="error" role="status">{historyError}</p>}
     <p className="offline-state" aria-live={enabled ? 'polite' : undefined}>
       {status === 'development' ? 'Offline installation is enabled in the production build, not the development server.' :
         status === 'unsupported' ? 'Offline installation requires HTTPS or localhost and service-worker support. File URLs are not supported.' :
@@ -216,7 +325,7 @@ function WebOfflineSupport({ busy, hasUnsavedWork, headerTarget, enabled = impor
     {status === 'ready' && <>
       <div className="actions">
         {installPrompt && !installed && <button type="button" disabled={busy || working} onClick={() => void install()}>Install Wealthflow</button>}
-        <button type="button" className="secondary" disabled={busy || working || !online} onClick={() => void checkUpdate()}>Check for app update</button>
+        <button type="button" className="secondary" disabled={busy || working || checking || !online} onClick={() => void checkUpdate(true)}>Check for app update</button>
         <button type="button" className="secondary" disabled={busy || working} onClick={() => void protectStorage()}>Request persistent storage</button>
       </div>
       <p className="field-help">{installed ? 'Running as an installed app.' : 'Use the browser’s Install app or Add to Home Screen menu if no install button appears.'} Installation support varies by browser. Financial inputs stay in IndexedDB; only static app assets are cached. Uninstalling, clearing site data, or losing the device may remove your saved data.</p>
@@ -230,6 +339,8 @@ function WebOfflineSupport({ busy, hasUnsavedWork, headerTarget, enabled = impor
     </div>}
     {!headerTarget && confirmation}
     {message && <p role="status">{message}</p>}
+    {!updateAvailable && checkMessage && <p role="status">{checkMessage}</p>}
+    {checkError && <p className="error" role="alert">{checkError}</p>}
     {error && !confirming && <p className="error" role="alert">{error}</p>}
   </section>;
 }

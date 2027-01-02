@@ -12,11 +12,11 @@ Stack: **React + TypeScript + Vite; native SVG; local IndexedDB**.
 - `src\features\RecurrenceFields.tsx`
 
 ## Routes
-### `/`
+### `/app/`
 
 - `src\App.tsx` — shared shell: workspace switch, Bookkeeping ledger, Backup & settings page and Help
 - `src\PlanningWorkspace.tsx` — the Planning workspace embedded in the shell
-- `src\domain\ledger.ts`, `src\storage\database.ts`, `src\storage\ledgerRepository.ts` — ledger rules and IndexedDB v2 persistence
+- `src\domain\ledger.ts`, `src\storage\database.ts`, `src\storage\ledgerRepository.ts` — ledger rules and IndexedDB v3 persistence
 - `src\features\Help.tsx`
 - `src\features\ForecastSummary.tsx`
 - `src\features\ProjectionChart.tsx`

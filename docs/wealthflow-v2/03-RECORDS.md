@@ -2,23 +2,32 @@
 
 ## Boundaries
 
-Keep React, TypeScript, idb, Zod and decimal.js. Extract the current plan-specific portion of src/App.tsx into a Planning workspace. Move shared backup, help and worker coordination above the workspace switch. Gate SetupGuide and account next actions on Planning being active. Keep mounted drafts or lift draft state. A plan parsing error must leave an independently valid ledger readable. Preserve src/domain/plan.ts and the schedule engine.
+The app uses React, TypeScript, idb, Zod and decimal.js. Shared backup, help and update coordination serve independent workspaces. Keep drafts across navigation; a plan parsing error must not prevent access to a valid ledger. Preserve the Planning schema and schedule engine.
 
-## Proposed ledger contracts
+## Ledger contracts
 
 | Record | Required | Additional |
 |---|---|---|
 | Transaction | id, localDate, type, amount, categoryId for non-transfers, tagIds, revision, createdAt, updatedAt | note, accountId, originalExpenseId, occurrenceId, splitGroupId |
-| Category | id, name, kind (income or expense), archived | display order |
+| Category | id, name, kind (income or expense), archived, displayOrder | — |
 | Tag | id, name, kind (trip, project, vehicle, general), archived | startDate, endDate |
-| Preference | key, value | last workspace, active trip, backup reminder |
-| Expectation (later) | id, nominalDate, type, amount, state | linked transaction, planning reference, recurrence source |
+| Preference | key, value | monthly forecast inputs, active trip |
+| Expectation | id, name, type, amount, categoryId, recurrence, skippedDates, revision, createdAt, updatedAt | endDate |
+
+Expectations are recurring rules, not stored per-occurrence records. The app
+derives each occurrence's state from its nominal date, skipped dates and any
+transaction link; see D-051 in the [decision log](../10-DECISION-LOG.md).
 
 Use opaque IDs and canonical positive USD decimal strings with two fractional digits. Validate Gregorian YYYY-MM-DD in local time, UTC timestamps for edits, and exact arithmetic with shared money helpers. Reject zero, negative amounts, non-finite values, unsupported precision, dangling references and duplicate tag IDs. Normalize a simple input such as 5 to 5.00. No eval. Use a bounded decimal addition parser for calculator input. An archived category remains visible on historical entries. Restrict new assignment. Refunds use expense categories and reduce costs on their posting date. Transfers carry no expense category. No placeholder accounts.
 
 ## Database upgrade
 
-Current src/storage/repository.ts opens wealthflow at version 1 and stores plans under baseline. Centralize connection/version handling. For version 2 create missing transactions, categories, tags, preferences and metadata stores in the upgrade transaction. Keep plans unchanged. Handle both oldVersion 0 and 1. Seed stable defaults only on creation. Index localDate, categoryId and multiEntry tagIds. Add expectations in its own later version. Validate against the actual checkout before selecting version numbers.
+The current IndexedDB version is 3. Version 1 stored plans; version 2 added
+transactions, categories, tags, preferences and metadata while preserving
+plans; version 3 added expectations. Fresh databases receive all stores in the
+upgrade transaction. The transaction store indexes local date, category and
+tags; default categories are seeded when the ledger stores are created.
+Database versions are separate from backup format and plan schema versions.
 
 Close stale connections on versionchange. On blocked upgrade tell users to save and close other tabs. Never delete a database to recover. Use row revisions checked inside read-write transactions, plus a dataset generation marker invalidated by restore. Keep the existing plan conflict checks. Use atomic writes for splits and linked edits. Reject stale edits visibly with the draft preserved. Only announce saved after transaction.done. If storage fails or runs out, keep the draft and offer export. Avoid unsaved data in URLs, telemetry, error reports or caches.
 
@@ -28,7 +37,10 @@ The backup reader accepts version 1 plan-only backups. Version 2 uses an envelop
 
 Validate every section and reference before mutation. Preview counts, dates and exactly what will be replaced. Offer a pre-restore export and require explicit replacement confirmation. A missing section means leave untouched. An explicit empty section requires a clear deletion warning. Restore selected sections atomically in one database transaction after checking concurrent edits. Invalidate stale editors. Failed imports must leave both workspaces intact. Refresh state only after commit. Never merge by fuzzy merchant/date matching.
 
-Offer CSV as a secondary transaction export with proper quoting and spreadsheet formula injection safeguards. JSON remains the recovery format. Explain that a plain JSON file contains private data. Remind users to keep a separate protected copy and test it in a fresh profile. Local storage does not isolate people sharing a browser profile.
+JSON is the recovery format. CSV export is not implemented; any future CSV
+export needs proper quoting and spreadsheet formula injection safeguards.
+Plain JSON contains private data. Keep a separate protected copy and test it in
+a fresh profile. Local storage does not isolate people sharing a browser profile.
 
 ## Automatic Folder Backup (planned)
 

@@ -1,10 +1,26 @@
 import { expect, test } from '@playwright/test';
 import { readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { serializeBackup } from '../../src/storage/backup';
 import { syntheticPlan } from '../fixtures';
 import { defaultCategories } from '../../src/domain/ledger';
 import AxeBuilder from '@axe-core/playwright';
+
+test('settings show the actual version, source revision and offline status', async ({ page }) => {
+  const revision = execFileSync('git', ['rev-parse', '--short=7', 'HEAD'], { encoding: 'utf8' }).trim();
+  const { version }: { version: string } = JSON.parse(await readFile(join(process.cwd(), 'package.json'), 'utf8'));
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto('/app/');
+  await page.getByRole('button', { name: 'Backup & settings' }).click();
+  const info = page.getByRole('heading', { name: 'Application information' }).locator('..');
+  await expect(info.getByText('Version', { exact: true }).locator('..')).toContainText(version);
+  await expect(info.getByText('Build', { exact: true }).locator('..')).toContainText(revision);
+  await expect(info.getByText('Offline status', { exact: true }).locator('..')).toContainText('Ready');
+  await expect(info.getByText('Storage', { exact: true }).locator('..')).not.toContainText('Checking');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([]);
+});
 
 test('isolated browser profiles do not share ledger data or send entry details in requests', async ({ browser }) => {
   const first = await browser.newContext();

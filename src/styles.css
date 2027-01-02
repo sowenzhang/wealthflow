@@ -273,6 +273,8 @@ td { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .warning-text { color: var(--rust); }
 .offline-support, .reset-local-data { border-top: 1px solid var(--line); margin-top: 28px; padding-top: 22px; }
 .offline-support .actions { margin-top: 16px; }
+.app-information { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; margin: 0 0 20px; padding: 16px; background: #f1f2f6; border: 1px solid var(--line); }
+.app-information dd { font-size: 14px; }
 .offline-state { font-weight: 600; }
 .update-notice { margin-top: 20px; padding: 18px; border: 1px solid #c7c9d2; background: #f1f2f6; border-radius: 4px; }
 .app-shell-header { flex-wrap: wrap; border-bottom: 1px solid var(--line); background: #faf9f6; padding-left: max(var(--page-gutter), calc((100vw - 1280px) / 2)); padding-right: max(var(--page-gutter), calc((100vw - 1280px) / 2)); }

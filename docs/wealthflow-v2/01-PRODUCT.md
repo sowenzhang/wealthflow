@@ -10,7 +10,7 @@ Open the app after dinner, enter a few purchases and see how the month changed. 
 | Planning | Can I sustain my scheduled commitments? | Existing projection | Existing setup only within Planning |
 | Flow | Where did income go and what could accumulate? | Actual month with a separate planned view | Actual entries or a plan, depending on view |
 
-Ship Bookkeeping and Planning first. Introduce Flow as a third destination when its numbers reconcile. Leave unfinished navigation out of production. Share help, backup and settings. Returning users reopen their last working view. A pre-upgrade user with a saved plan lands in Planning once. A fresh install opens directly to the ledger. No compulsory tour, bank login, opening balance, or account placeholder.
+Bookkeeping, Planning and Flow share help, backup and settings. Returning users reopen their last working view. A pre-upgrade user with a saved plan lands in Planning once. A fresh install opens directly to the ledger. No compulsory tour, bank login, opening balance, or account placeholder.
 
 ## Daily decisions
 
@@ -24,4 +24,4 @@ Ship Bookkeeping and Planning first. Introduce Flow as a third destination when 
 
 Aim for a familiar purchase in five seconds after opening. Compare five synthetic purchases against the current spreadsheet, including a repeated merchant and a trip. If repeated input is slower, simplify focus order and defaults before adding analytics. If users misread unallocated money as savings, revise the label and diagram. A household relying on a false surplus could overcommit.
 
-Defer budgets, advice, statement import, automatic categorization, synchronization and investments inferred from checkout data. Historical spreadsheet import needs explicit year validation, a text-number exception report and subtotal exclusion. Keep it separate from launch. Never ship personal records as sample data.
+Defer budgets, advice, statement import, automatic categorization, synchronization and investments inferred from checkout data. Historical spreadsheet import needs explicit year validation, a text-number exception report and subtotal exclusion. Never ship personal records as sample data.
