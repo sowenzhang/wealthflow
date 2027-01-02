@@ -1,12 +1,11 @@
 # Wealthflow
 
-Wealthflow is a local-first household bookkeeping and planning app. The current
-product direction and milestone order live in
-[docs/wealthflow-v2](docs/wealthflow-v2/00-START-HERE.md). B1 adds an account-free
-Bookkeeping workspace alongside the existing Savings Plan workspace, B2 adds its
-review views, B3 adds a Monthly Forecast and B4 adds a Wealth Flow workspace. Later
-milestones are not presented as shipped features. Existing Planning calculations
-and their regression tests remain in scope for compatibility.
+Wealthflow is a live, local-first household bookkeeping and planning app at
+https://wealthflow.minibreaks.io/. It includes account-free Bookkeeping, review
+views, Monthly Forecast, Savings Plan and Wealth Flow. The current product
+direction and milestone order live in
+[docs/wealthflow-v2](docs/wealthflow-v2/00-START-HERE.md). Live deployment does
+not imply that every hosting, device or recovery check has been completed.
 
 The product is a static website plus an installable, offline-capable PWA.
 It has no bank links, backend, analytics or required market feeds. Native
@@ -51,7 +50,7 @@ npx playwright install chromium --only-shell
 npm run test:smoke
 ```
 
-Smoke tests build the production app, then verify offline reload/save/backup, multi-tab conflicts, confirmed updates, install metadata/icons and automated WCAG checks at desktop/mobile sizes. `npm run generate:icons` regenerates the original brand's local PNG/icon files.
+Smoke tests build the production app, then verify offline reload/save/backup, multi-tab conflicts, a two-build update and recovery, install metadata/icons and automated WCAG checks at desktop/mobile sizes. The update rehearsal uses simulated Chromium, not an installed physical device. `npm run generate:icons` regenerates the original brand's local PNG/icon files.
 
 ## Deploy to a VPS
 
@@ -85,6 +84,9 @@ browser installations. Savings Plan settings and plan-only JSON
 backup controls are under **Savings Plan settings & backups** on the same page.
 Settings shows the last browser download request. Browsers cannot confirm a download was saved; check the file
 and test restoring it in a separate profile. These timestamps are device-local.
+
+Automatic Folder Backup is planned, not implemented. The intended first release
+requires encrypted backups; existing manual JSON exports remain unencrypted.
 
 ## Activity log
 
@@ -135,7 +137,7 @@ Contribution-only fixed prices are the default. Enable **Use my hypothetical ass
 
 Data stays in IndexedDB in this browser profile and origin. Browser cleanup, device loss, or using a different port/origin can make the plan unavailable; keep your own backups. Wealthflow does not encrypt browser storage.
 
-**Offline strategy:** the production worker caches only first-party static HTML/JS/CSS/icons/manifest, not inputs, results, backups or API responses. Financial state remains in IndexedDB. New versions wait for **Review app update** and confirmation; work-in-progress and unapplied scenarios block reload. Other tabs are not automatically reloaded. Save their work before updating. Cache eviction/site cleanup/device loss can still remove data or offline assets; installation is not a backup.
+**Offline strategy:** the production worker caches only first-party static HTML/JS/CSS/icons/manifest, not inputs, results, backups or API responses. Financial state remains in IndexedDB. New versions appear in the header and wait for confirmation; unfinished editors and unapplied scenarios block reload. **Later** dismisses the header notice; **Review app update** remains in settings. Other tabs are not automatically reloaded. Save their work before updating. Cache eviction/site cleanup/device loss can still remove data or offline assets; installation is not a backup.
 
 **Version/migration policy:** IndexedDB version 2 adds ledger stores and
 preserves the existing version 1 Planning store. A fresh install starts in
@@ -144,7 +146,7 @@ Savings Plan once. Version 1 plan-only backups remain supported alongside versio
 sectioned backups. Unknown or invalid versions are rejected without erasing
 saved data. Future migrations must be explicit, tested and non-destructive.
 
-## Intended launch approach
+## Live distribution
 
 The website and installable PWA share a single static deployment. No separate
 app package, store submission, backend, bank connection or market feed is

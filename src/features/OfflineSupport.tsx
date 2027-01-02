@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { isTauri } from '@tauri-apps/api/core';
 
 type InstallPrompt = Event & {
@@ -27,7 +28,7 @@ function activate(worker: ServiceWorker): Promise<void> {
   });
 }
 
-export function OfflineSupport(props: { busy: boolean; hasUnsavedWork: boolean; enabled?: boolean }) {
+export function OfflineSupport(props: { busy: boolean; hasUnsavedWork: boolean; enabled?: boolean; headerTarget?: HTMLElement | null }) {
   if (isTauri()) return <section className="offline-support" aria-labelledby="offline-title">
     <h2 id="offline-title" tabIndex={-1}>Offline & installation</h2>
     <p className="offline-state">{import.meta.env.DEV
@@ -40,8 +41,8 @@ export function OfflineSupport(props: { busy: boolean; hasUnsavedWork: boolean; 
   return <WebOfflineSupport {...props} />;
 }
 
-function WebOfflineSupport({ busy, hasUnsavedWork, enabled = import.meta.env.PROD }: {
-  busy: boolean; hasUnsavedWork: boolean; enabled?: boolean;
+function WebOfflineSupport({ busy, hasUnsavedWork, headerTarget, enabled = import.meta.env.PROD }: {
+  busy: boolean; hasUnsavedWork: boolean; enabled?: boolean; headerTarget?: HTMLElement | null;
 }) {
   const [status, setStatus] = useState<'development' | 'preparing' | 'unsupported' | 'ready' | 'error'>(enabled ? 'preparing' : 'development');
   const [online, setOnline] = useState(navigator.onLine);
@@ -54,8 +55,9 @@ function WebOfflineSupport({ busy, hasUnsavedWork, enabled = import.meta.env.PRO
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [confirming, setConfirming] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
-  const updateButton = useRef<HTMLButtonElement>(null);
+  const returnTo = useRef<HTMLButtonElement>(null);
 
   useEffect(() => { if (confirming) heading.current?.focus(); }, [confirming]);
   useEffect(() => {
@@ -141,7 +143,7 @@ function WebOfflineSupport({ busy, hasUnsavedWork, enabled = import.meta.env.PRO
 
   async function update() {
     if (!registration || hasUnsavedWork) {
-      setError('Finish any ledger, tag, or plan drafts and apply or discard scenario work before reloading.');
+      setError('Finish or discard unsaved work before reloading.');
       return;
     }
     setWorking(true); setError('');
@@ -180,7 +182,24 @@ function WebOfflineSupport({ busy, hasUnsavedWork, enabled = import.meta.env.PRO
     finally { setWorking(false); }
   }
 
+  const confirmation = confirming && <div className="confirmation">
+    <h3 ref={heading} tabIndex={-1}>Reload for the app update?</h3>
+    <p>Saved data stays in IndexedDB. Unapplied drafts do not survive a reload. Other tabs are not automatically reloaded.</p>
+    <div className="actions"><button type="button" disabled={busy || working || hasUnsavedWork} onClick={() => void update()}>Confirm update &amp; reload</button>
+      <button type="button" className="secondary" disabled={working} onClick={() => { setConfirming(false); returnTo.current?.focus(); }}>Not now</button></div>
+    {error && <p className="error" role="alert">{error}</p>}
+  </div>;
+  const headerNotice = headerTarget && updateAvailable && !dismissed && <div className="header-update" role="status">
+    <div><strong>A new version of Wealthflow is ready.</strong><p>Finish your current entry before updating.</p></div>
+    <div className="row-actions">
+      <button type="button" disabled={busy || working || hasUnsavedWork} onClick={(event) => { returnTo.current = event.currentTarget; setConfirming(true); }}>Update now</button>
+      <button type="button" className="secondary" onClick={() => { setDismissed(true); setConfirming(false); }}>Later</button>
+    </div>
+    {hasUnsavedWork && <p className="field-help">Finish or discard unsaved work before updating.</p>}
+  </div>;
+
   return <section className="offline-support" aria-labelledby="offline-title" aria-busy={working}>
+    {headerTarget && createPortal(<>{headerNotice}{confirmation}</>, headerTarget)}
     <h2 id="offline-title" tabIndex={-1}>Offline & installation</h2>
     <p className="offline-state" aria-live={enabled ? 'polite' : undefined}>
       {status === 'development' ? 'Offline installation is enabled in the production build, not the development server.' :
@@ -199,18 +218,13 @@ function WebOfflineSupport({ busy, hasUnsavedWork, enabled = import.meta.env.PRO
     </>}
     {updateAvailable && <div className="update-notice">
       <p>A new app version is ready. Reload only when your work is finished.</p>
-      <button type="button" ref={updateButton} disabled={busy || working || hasUnsavedWork}
-        aria-describedby="update-help" onClick={() => setConfirming(true)}>Review app update</button>
-      <p id="update-help" className="field-help">{hasUnsavedWork ? 'Finish any ledger, tag, or plan drafts and apply or discard scenario work first.' :
+      <button type="button" disabled={busy || working || hasUnsavedWork}
+        aria-describedby="update-help" onClick={(event) => { returnTo.current = event.currentTarget; setConfirming(true); }}>Review app update</button>
+      <p id="update-help" className="field-help">{hasUnsavedWork ? 'Finish or discard unsaved work first.' :
         'This tab reloads only after confirmation. Save work in other tabs first; they are not automatically reloaded.'}</p>
     </div>}
-    {confirming && <div className="confirmation">
-      <h3 ref={heading} tabIndex={-1}>Reload for the app update?</h3>
-      <p>Saved data stays in IndexedDB. Unapplied drafts do not survive a reload. Other tabs are not automatically reloaded.</p>
-      <div className="actions"><button type="button" disabled={busy || working || hasUnsavedWork} onClick={() => void update()}>Confirm update & reload</button>
-        <button type="button" className="secondary" disabled={working} onClick={() => { setConfirming(false); updateButton.current?.focus(); }}>Not now</button></div>
-    </div>}
+    {!headerTarget && confirmation}
     {message && <p role="status">{message}</p>}
-    {error && <p className="error" role="alert">{error}</p>}
+    {error && !confirming && <p className="error" role="alert">{error}</p>}
   </section>;
 }

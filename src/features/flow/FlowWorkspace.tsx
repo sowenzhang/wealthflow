@@ -32,7 +32,7 @@ function findLink(links: readonly FlowLink[], id?: string): FlowLink | undefined
 
 export function FlowWorkspace({
   ledger, ledgerLoading, ledgerError, month, today, visible, planRepository, planEpoch, planHasDrafts,
-  onMonthChange, onPlanChanged, onOpenLedger, onOpenPlanning, onBusyChange,
+  onMonthChange, onPlanChanged, onOpenLedger, onOpenPlanning, onBusyChange, onDraftChange,
 }: {
   ledger?: LedgerDataset;
   ledgerLoading: boolean;
@@ -49,6 +49,7 @@ export function FlowWorkspace({
   onOpenPlanning: () => void;
   /** Reports an in-flight Planning write so the app can hold navigation until it settles. */
   onBusyChange: (busy: boolean) => void;
+  onDraftChange: (dirty: boolean) => void;
 }) {
   const [mode, setMode] = useState<Mode>('recorded');
   const [selectedId, setSelectedId] = useState<string>();
@@ -357,6 +358,6 @@ export function FlowWorkspace({
     {mode === 'recorded' && ledger && <ReserveSnapshot ledger={ledger} today={today} plan={plan} onOpenPlanning={onOpenPlanning}
       planMessage={planState.status === 'none' ? 'Savings Plan has no saved plan yet. Open Savings Plan and add a spendable account before copying an estimate.'
         : planState.status === 'error' ? planState.message : undefined}
-      planHasDrafts={planHasDrafts} busy={busy} undo={undo} onCopy={copyReserve} onUndo={undoReserve} />}
+      planHasDrafts={planHasDrafts} busy={busy} undo={undo} onCopy={copyReserve} onUndo={undoReserve} onDraftChange={onDraftChange} />}
   </section>;
 }

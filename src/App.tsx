@@ -81,6 +81,12 @@ export function App({
   const [planEpoch, setPlanEpoch] = useState(0);
   const [ledgerEpoch, setLedgerEpoch] = useState(0);
   const [planHasDrafts, setPlanHasDrafts] = useState(false);
+  const [outlookHasDrafts, setOutlookHasDrafts] = useState(false);
+  const [managementHasDrafts, setManagementHasDrafts] = useState(false);
+  const [tripHasDrafts, setTripHasDrafts] = useState(false);
+  const [flowHasDrafts, setFlowHasDrafts] = useState(false);
+  const [flowBusy, setFlowBusy] = useState(false);
+  const [updateHeader, setUpdateHeader] = useState<HTMLElement | null>(null);
   const [planBusy, setPlanBusy] = useState(false);
   const [planningReady, setPlanningReady] = useState(false);
   const [ledger, setLedger] = useState<LedgerDataset>();
@@ -151,6 +157,14 @@ export function App({
   const settingsScroll = useRef(0);
   const helpScroll = useRef(0);
   const tagHasDraft = Boolean(tagName || tagStartDate || tagEndDate);
+  const hasUnsavedWork = ledgerHasDraft || Boolean(splitting) || tagHasDraft || planHasDrafts || outlookHasDrafts ||
+    managementHasDrafts || tripHasDrafts || flowHasDrafts;
+  useEffect(() => {
+    if (!hasUnsavedWork && !ledgerBusy && !planBusy && !flowBusy) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [hasUnsavedWork, ledgerBusy, planBusy, flowBusy]);
   const helpOpen = page === 'help';
   const settingsOpen = page === 'settings';
   if (settingsOpen && settingsScope === 'bookkeeping' && !managementOpened) setManagementOpened(true);
@@ -1079,6 +1093,7 @@ export function App({
             {pendingRecordUndo && <p className="ledger-status">Entry recorded. <button type="button" className="text-button" disabled={ledgerBusy}
               onClick={undoRecord}>Undo</button></p>}
             <LedgerOutlook key={ledgerEpoch} ledger={ledger} month={selectedMonth} today={today} busy={ledgerBusy}
+              onDraftChange={setOutlookHasDrafts}
               onSaveSettings={saveOutlookSettings} onRecord={recordOccurrence} onLink={linkOccurrence} onUnlink={unlinkTransaction}
               onSetSkipped={setOccurrenceSkipped} onSaveExpectation={saveExpectation} onDeleteExpectation={deleteExpectation} />
           </div>}
@@ -1224,7 +1239,7 @@ export function App({
             </div>
             <LedgerReviewPanel ledger={ledger} month={selectedMonth} today={today} filter={reviewFilter} busy={ledgerBusy}
               activeTrip={activeTrip} onFilterChange={setReviewFilter} onStartTrip={setActiveTrip} onEndTrip={() => setActiveTrip(undefined)}
-              tagCreator={tagCreator} />
+              tagCreator={tagCreator} onDraftChange={setTripHasDrafts} />
           </div>}
           {ledgerView !== 'outlook' && ledgerView !== 'year' && <p className="field-help">Recorded net is income minus expenses after refunds. It is not a bank balance or a prediction.</p>}
         </>}
@@ -1285,6 +1300,7 @@ export function App({
           setPage('settings');
         }}>Backup &amp; settings</button>
       </div>
+      <div className="header-update-container" ref={setUpdateHeader} />
     </header>
     <main id="app-main" tabIndex={-1} aria-busy={ledgerLoading || ledgerBusy}>
       <ErrorBoundary resetKey={`${page}:${workspace}`} onError={(error) => activity.failure('app.crash', error, { page, workspace })}>
@@ -1292,7 +1308,8 @@ export function App({
       {flowOpened && <FlowWorkspace ledger={ledger} ledgerLoading={ledgerLoading} ledgerError={ledgerError} month={selectedMonth} today={today}
         visible={page === 'workspace' && workspace === 'flow'} planRepository={flowPlanRepository} planEpoch={planEpoch} planHasDrafts={planHasDrafts}
         onMonthChange={setSelectedMonth} onPlanChanged={() => setPlanEpoch((epoch) => epoch + 1)} onOpenLedger={openLedgerFromFlow}
-        onOpenPlanning={() => rememberWorkspace('planning')} onBusyChange={(busy) => { flowWriting.current = busy; }} />}
+        onOpenPlanning={() => rememberWorkspace('planning')} onBusyChange={(busy) => { flowWriting.current = busy; setFlowBusy(busy); }}
+        onDraftChange={setFlowHasDrafts} />}
       {page === 'activity' && <ActivityLogPage onReturn={() => {
         restoreActivityFocus.current = true;
         setPage('settings');
@@ -1363,7 +1380,7 @@ export function App({
         </section>}
       </section>}
       <div className="settings-page" hidden={!settingsOpen}>
-        <OfflineSupport busy={ledgerBusy || planBusy} hasUnsavedWork={ledgerHasDraft || Boolean(splitting) || tagHasDraft || planHasDrafts} />
+        <OfflineSupport busy={ledgerLoading || ledgerBusy || planBusy || flowBusy} hasUnsavedWork={hasUnsavedWork} headerTarget={updateHeader} />
         <ActivityLogSettings buttonRef={activityButton} onView={() => {
           activity.action('navigate.page', { to: 'activity' });
           setPage('activity');
@@ -1375,7 +1392,7 @@ export function App({
         </details>
       </div>
       {ledger && managementOpened && <div className="settings-page" hidden={!settingsOpen || settingsScope !== 'bookkeeping'}>
-        <LedgerManagement ledger={ledger} busy={ledgerBusy} onSaveCategory={saveCategory} onSaveTag={saveTag} onDeleteTag={deleteTag} />
+        <LedgerManagement ledger={ledger} busy={ledgerBusy} onSaveCategory={saveCategory} onSaveTag={saveTag} onDeleteTag={deleteTag} onDraftChange={setManagementHasDrafts} />
       </div>}
       </ErrorBoundary>
     </main>

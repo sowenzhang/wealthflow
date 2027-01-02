@@ -29,7 +29,7 @@ function safeOutlook(ledger: LedgerDataset, month: string, today: string): Month
 }
 
 export function LedgerOutlook({
-  ledger, month, today, busy, onSaveSettings, onRecord, onLink, onUnlink, onSetSkipped, onSaveExpectation, onDeleteExpectation,
+  ledger, month, today, busy, onSaveSettings, onRecord, onLink, onUnlink, onSetSkipped, onSaveExpectation, onDeleteExpectation, onDraftChange,
 }: {
   ledger: LedgerDataset;
   month: string;
@@ -42,6 +42,7 @@ export function LedgerOutlook({
   onSetSkipped: (occurrence: OutlookOccurrence, skipped: boolean) => Promise<boolean>;
   onSaveExpectation: (expectation: LedgerExpectation, mode: 'create' | 'update') => Promise<boolean>;
   onDeleteExpectation: (expectation: LedgerExpectation) => Promise<boolean>;
+  onDraftChange: (dirty: boolean) => void;
 }) {
   const outlook = safeOutlook(ledger, month, today);
   const settings = outlook?.settings ?? { incomeConfirmed: false, billsConfirmed: false };
@@ -55,12 +56,18 @@ export function LedgerOutlook({
   const [editingId, setEditingId] = useState<string>();
   const [confirmingDelete, setConfirmingDelete] = useState<string>();
   const [adding, setAdding] = useState(false);
+  const [expectationDraft, setExpectationDraft] = useState(false);
   const [settingsMonth, setSettingsMonth] = useState(month);
   const pendingFocus = useRef<string>(undefined);
   const expectations = ledger.expectations ?? [];
   const monthLabel = formatMonth(month);
   // Controls announce busy with aria-disabled instead of disabled, so keyboard focus stays put while a save runs.
   const lock = { 'aria-disabled': busy || undefined };
+  const hasDraft = Boolean(rowMode || editingId || adding || expectationDraft ||
+    allowanceAmount !== (settings.allowance?.amount ?? '') ||
+    allowanceMode !== (settings.allowance?.mode ?? 'remaining'));
+  useEffect(() => { onDraftChange(hasDraft); }, [hasDraft, onDraftChange]);
+  useEffect(() => () => onDraftChange(false), [onDraftChange]);
 
   if (settingsMonth !== month) {
     setSettingsMonth(month);
@@ -95,7 +102,10 @@ export function LedgerOutlook({
     if (busy) return;
     setAllowanceError('');
     if (clear) {
-      if (await onSaveSettings({ incomeConfirmed: settings.incomeConfirmed, billsConfirmed: settings.billsConfirmed })) setAllowanceAmount('');
+      if (await onSaveSettings({ incomeConfirmed: settings.incomeConfirmed, billsConfirmed: settings.billsConfirmed })) {
+        setAllowanceAmount('');
+        setAllowanceMode('remaining');
+      }
       return;
     }
     let amount: string;
@@ -115,6 +125,7 @@ export function LedgerOutlook({
         const closeEditor = () => { pendingFocus.current = `expectation:${expectation.id}`; setEditingId(undefined); setConfirmingDelete(undefined); };
         return <li key={expectation.id} className="manage-row">
           {editingId === expectation.id ? <ExpectationEditor key={`${expectation.id}-${expectation.revision}`} ledger={ledger} initial={expectation} defaultDate={`${month}-01`} busy={busy}
+            onDraftChange={setExpectationDraft}
             onSave={(saved, mode) => onSaveExpectation(saved, mode).then((ok) => { if (ok) closeEditor(); return ok; })}
             onCancel={closeEditor} /> : <>
             <div className="manage-name">
@@ -149,6 +160,7 @@ export function LedgerOutlook({
     </ul>}
     {adding || expectations.length === 0
       ? <ExpectationEditor ledger={ledger} defaultDate={month === today.slice(0, 7) ? today : `${month}-01`} busy={busy}
+        onDraftChange={setExpectationDraft}
         onSave={(saved, mode) => onSaveExpectation(saved, mode).then((ok) => { if (ok && expectations.length > 0) { pendingFocus.current = 'add-expectation'; setAdding(false); } return ok; })}
         {...(expectations.length > 0 ? { onCancel: () => { pendingFocus.current = 'add-expectation'; setAdding(false); } } : {})} />
       : <button type="button" className="secondary" {...lock} data-focus-key="add-expectation" onClick={() => { if (!busy) setAdding(true); }}>Add expected item</button>}

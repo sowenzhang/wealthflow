@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { LedgerDataset } from '../../domain/ledger';
 import { shiftMonth } from '../../domain/calendar';
 import {
@@ -10,7 +10,7 @@ import type { ReviewFilter } from './filters';
 import { formatMonth, formatSigned } from './format';
 
 export function LedgerReviewPanel({
-  ledger, month, today, filter, busy, activeTrip, onFilterChange, onStartTrip, onEndTrip, tagCreator,
+  ledger, month, today, filter, busy, activeTrip, onFilterChange, onStartTrip, onEndTrip, tagCreator, onDraftChange,
 }: {
   ledger: LedgerDataset;
   month: string;
@@ -22,6 +22,7 @@ export function LedgerReviewPanel({
   onStartTrip: (trip: ActiveTrip) => void;
   onEndTrip: () => void;
   tagCreator: ReactNode;
+  onDraftChange: (dirty: boolean) => void;
 }) {
   const [tripChoice, setTripChoice] = useState('');
   const [tripEnd, setTripEnd] = useState('');
@@ -40,6 +41,9 @@ export function LedgerReviewPanel({
   const usableTags = ledger.tags.filter((tag) => !tag.archived || ledger.transactions.some((entry) => entry.tagIds.includes(tag.id)));
   const trips = tripTotals(ledger, month).filter((total) => !total.tag.archived || total.allDatesCents !== 0);
   const activeTrips = ledger.tags.filter((tag) => tag.kind === 'trip' && !tag.archived);
+  const tripDraft = Boolean(!activeTrip && (tripEnd || (tripChoice && tripChoice !== activeTrips[0]?.id)));
+  useEffect(() => { onDraftChange(tripDraft); }, [tripDraft, onDraftChange]);
+  useEffect(() => () => onDraftChange(false), [onDraftChange]);
   const activeTripTag = activeTrip && ledger.tags.find((tag) => tag.id === activeTrip.tagId);
   const update = (next: Partial<ReviewFilter>) => onFilterChange({ ...filter, ...next });
 

@@ -1,6 +1,6 @@
 # Delivery plan
 
-Each milestone is a reviewable change. Maintain the existing Planning regression suite and offline PWA behavior. Update README, relevant help, decision log and tests with each change. Keep sample data outside production. The public beta is a static website plus an installable PWA, not a native application target.
+Each milestone is a reviewable change. Maintain the existing Planning regression suite and offline PWA behavior. Update README, relevant help, decision log and tests with each change. Keep sample data outside production. Wealthflow is live as a static website plus an installable PWA, not a native application target; outstanding verification is listed in the hosting checklist.
 
 | Milestone | Deliver | Exit evidence |
 |---|---|---|

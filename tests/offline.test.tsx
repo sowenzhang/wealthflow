@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OfflineSupport } from '../src/features/OfflineSupport';
@@ -12,6 +12,7 @@ const originalSecure = Object.getOwnPropertyDescriptor(window, 'isSecureContext'
 const originalStorage = Object.getOwnPropertyDescriptor(navigator, 'storage');
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   if (originalWorker) Object.defineProperty(navigator, 'serviceWorker', originalWorker);
   else Reflect.deleteProperty(navigator, 'serviceWorker');
   if (originalSecure) Object.defineProperty(window, 'isSecureContext', originalSecure);
@@ -85,6 +86,56 @@ describe('offline status and safe app updates', () => {
     render(<OfflineSupport busy={false} hasUnsavedWork={false} enabled />);
     await user.click(await screen.findByRole('button', { name: 'Request persistent storage' }));
     expect(await screen.findByRole('status')).toHaveTextContent('not granted');
+  });
+
+  it('shows the update in the header and protects forecast and management drafts', async () => {
+    vi.stubEnv('PROD', true);
+    const user = userEvent.setup();
+    const fixture = workerFixture();
+    render(<App databaseName={crypto.randomUUID()} initialWorkspace="bookkeeping" today="2027-01-15" />);
+    const update = await screen.findByRole('button', { name: 'Update now' });
+    await waitFor(() => expect(update).toBeEnabled());
+
+    await user.click(await screen.findByRole('button', { name: 'Monthly Forecast' }));
+    const expected = await screen.findByRole('form', { name: 'Add expected item' });
+    await user.type(within(expected).getByLabelText('Name'), 'Synthetic bill');
+    expect(update).toBeDisabled();
+    const leave = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(leave);
+    expect(leave.defaultPrevented).toBe(true);
+    await user.clear(within(expected).getByLabelText('Name'));
+    await waitFor(() => expect(update).toBeEnabled());
+    await user.type(within(expected).getByLabelText('Name'), 'Synthetic bill');
+    await user.type(within(expected).getByLabelText('Amount (USD)'), '50');
+    await user.click(within(expected).getByRole('button', { name: 'Add expected item' }));
+    await waitFor(() => expect(update).toBeEnabled());
+
+    await user.type(screen.getByLabelText('Amount (USD)'), '25');
+    expect(update).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Save everyday spending' }));
+    await waitFor(() => expect(update).toBeEnabled());
+    await user.click(screen.getByRole('button', { name: /^Record Synthetic bill/ }));
+    expect(update).toBeDisabled();
+    await user.clear(screen.getByLabelText('Actual amount'));
+    await user.type(screen.getByLabelText('Actual amount'), '44');
+    await user.click(screen.getByRole('button', { name: /^Savings Plan$/ }));
+    expect(update).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: /^Bookkeeping$/ }));
+    expect(screen.getByLabelText('Actual amount')).toHaveValue('44');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(update).toBeEnabled());
+
+    await user.click(screen.getByRole('button', { name: 'Backup & settings' }));
+    await user.type(screen.getByLabelText('New category name'), 'Synthetic category');
+    expect(update).toBeDisabled();
+    await user.clear(screen.getByLabelText('New category name'));
+    await waitFor(() => expect(update).toBeEnabled());
+    await user.click(screen.getByRole('button', { name: 'Later' }));
+    expect(screen.queryByRole('button', { name: 'Update now' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Review app update' }));
+    expect(screen.getByRole('heading', { name: 'Reload for the app update?' })).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Not now' }));
+    expect(fixture.waiting.postMessage).not.toHaveBeenCalled();
   });
 });
 

@@ -7,7 +7,7 @@ import { formatMonth, formatSigned } from '../bookkeeping/format';
 
 const dayLabel = (day: ReserveSettings['reserveDay']) => day === undefined ? 'Not set' : day === 'last-day' ? 'Last day' : `Day ${day}`;
 
-export function ReserveSnapshot({ ledger, today, plan, onOpenPlanning, planMessage, planHasDrafts, busy, undo, onCopy, onUndo }: {
+export function ReserveSnapshot({ ledger, today, plan, onOpenPlanning, planMessage, planHasDrafts, busy, undo, onCopy, onUndo, onDraftChange }: {
   ledger: LedgerDataset;
   today: string;
   plan?: Plan;
@@ -18,6 +18,7 @@ export function ReserveSnapshot({ ledger, today, plan, onOpenPlanning, planMessa
   undo?: ReserveChange;
   onCopy: (change: ReserveChange) => Promise<boolean>;
   onUndo: () => Promise<boolean>;
+  onDraftChange: (dirty: boolean) => void;
 }) {
   const id = useId();
   const [months, setMonths] = useState<string[]>([]);
@@ -25,6 +26,9 @@ export function ReserveSnapshot({ ledger, today, plan, onOpenPlanning, planMessa
   const [day, setDay] = useState('1');
   const [accountId, setAccountId] = useState('');
   const [review, setReview] = useState<ReserveChange>();
+  const hasDraft = months.length > 0 || categoryIds.length > 0 || day !== '1' || Boolean(accountId);
+  useEffect(() => { onDraftChange(hasDraft); }, [hasDraft, onDraftChange]);
+  useEffect(() => () => onDraftChange(false), [onDraftChange]);
   const reviewHeading = useRef<HTMLHeadingElement>(null);
   const undoButton = useRef<HTMLButtonElement>(null);
   const options = useMemo(() => reserveMonthOptions(ledger, today), [ledger, today]);
@@ -85,6 +89,9 @@ export function ReserveSnapshot({ ledger, today, plan, onOpenPlanning, planMessa
         </label>)}
       </fieldset>
     </div>}
+    {hasDraft && <button type="button" className="secondary" onClick={() => {
+      setMonths([]); setCategoryIds([]); setDay('1'); setAccountId(''); setReview(undefined);
+    }}>Clear estimate choices</button>}
     {estimate?.error && <p className="error" role="alert">{estimate.error}</p>}
     {estimate?.value && <section className="reserve-estimate" aria-labelledby={`${id}-estimate`}>
       <h3 id={`${id}-estimate`}>Estimate: {formatCash(estimate.value.monthlyCents)} a month</h3>

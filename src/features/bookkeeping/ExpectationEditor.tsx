@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { expectationSchema, normalizeLedgerAmount, type LedgerDataset, type LedgerExpectation } from '../../domain/ledger';
 import type { CalendarRecurrence } from '../../domain/calendar';
 
@@ -24,13 +24,14 @@ function secondDayOf(expectation?: LedgerExpectation): string {
 }
 
 /** Adds or edits an expected income or bill. Saving never records an entry; it only changes projections. */
-export function ExpectationEditor({ ledger, initial, defaultDate, busy, onSave, onCancel }: {
+export function ExpectationEditor({ ledger, initial, defaultDate, busy, onSave, onCancel, onDraftChange }: {
   ledger: LedgerDataset;
   initial?: LedgerExpectation;
   defaultDate: string;
   busy: boolean;
   onSave: (expectation: LedgerExpectation, mode: 'create' | 'update') => Promise<boolean>;
   onCancel?: () => void;
+  onDraftChange: (dirty: boolean) => void;
 }) {
   const [name, setName] = useState(initial?.name ?? '');
   const [type, setType] = useState<'income' | 'expense'>(initial?.type ?? 'expense');
@@ -43,6 +44,12 @@ export function ExpectationEditor({ ledger, initial, defaultDate, busy, onSave, 
   const [endDate, setEndDate] = useState(initial?.endDate ?? '');
   const [error, setError] = useState('');
   const [errorField, setErrorField] = useState<'amount' | 'second' | 'end' | 'form'>();
+  const baseline = useRef({ name, type, amount, categoryId, repeat, date, secondDay, weekendPolicy, endDate });
+  const dirty = name !== baseline.current.name || type !== baseline.current.type || amount !== baseline.current.amount ||
+    categoryId !== baseline.current.categoryId || repeat !== baseline.current.repeat || date !== baseline.current.date ||
+    secondDay !== baseline.current.secondDay || weekendPolicy !== baseline.current.weekendPolicy || endDate !== baseline.current.endDate;
+  useEffect(() => { onDraftChange(dirty); }, [dirty, onDraftChange]);
+  useEffect(() => () => onDraftChange(false), [onDraftChange]);
   const prefix = initial ? `expectation-${initial.id}` : 'expectation-new';
   const categories = ledger.categories.filter((category) => category.kind === type && (!category.archived || category.id === initial?.categoryId));
   const invalid = (field: typeof errorField, help?: string) => errorField === field
@@ -87,6 +94,7 @@ export function ExpectationEditor({ ledger, initial, defaultDate, busy, onSave, 
       return;
     }
     if (await onSave(parsed.data, initial ? 'update' : 'create') && !initial) {
+      baseline.current = { name: '', type, amount: '', categoryId, repeat, date, secondDay, weekendPolicy, endDate: '' };
       setName('');
       setAmount('');
       setEndDate('');
