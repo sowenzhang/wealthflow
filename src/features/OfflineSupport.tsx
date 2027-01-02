@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { isTauri } from '@tauri-apps/api/core';
 
@@ -58,7 +58,9 @@ function WebOfflineSupport({ busy, hasUnsavedWork, headerTarget, enabled = impor
   const [dismissed, setDismissed] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const returnTo = useRef<HTMLButtonElement>(null);
+  const safety = useRef({ busy, hasUnsavedWork });
 
+  useLayoutEffect(() => { safety.current = { busy, hasUnsavedWork }; }, [busy, hasUnsavedWork]);
   useEffect(() => { if (confirming) heading.current?.focus(); }, [confirming]);
   useEffect(() => {
     const network = () => setOnline(navigator.onLine);
@@ -142,18 +144,21 @@ function WebOfflineSupport({ busy, hasUnsavedWork, headerTarget, enabled = impor
   }
 
   async function update() {
-    if (!registration || hasUnsavedWork) {
+    if (!registration || busy || hasUnsavedWork) {
       setError('Finish or discard unsaved work before reloading.');
       return;
     }
     setWorking(true); setError('');
     try {
       if (registration.waiting) await activate(registration.waiting);
+      if (safety.current.busy || safety.current.hasUnsavedWork) {
+        setError('Finish or discard unsaved work and wait for saves before updating.');
+        return;
+      }
       window.location.reload();
     } catch {
       setError('Could not activate the update. This tab has not reloaded and saved data is unchanged.');
-      setWorking(false);
-    }
+    } finally { setWorking(false); }
   }
 
   async function install() {

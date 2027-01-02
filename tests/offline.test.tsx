@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OfflineSupport } from '../src/features/OfflineSupport';
 import { App } from '../src/App';
+import { defaultCategories } from '../src/domain/ledger';
+import { serializeBackup, serializeBackupV2 } from '../src/storage/backup';
 import { createLedgerRepository } from '../src/storage/ledgerRepository';
 import { createPlanRepository } from '../src/storage/repository';
 import { syntheticPlan } from './fixtures';
@@ -42,6 +44,44 @@ function workerFixture() {
 }
 
 describe('offline status and safe app updates', () => {
+  it.each(['draft', 'busy'] as const)('defers reload if %s starts while an update activates', async (reason) => {
+    const user = userEvent.setup();
+    const fixture = workerFixture();
+    const { rerender } = render(<OfflineSupport busy={false} hasUnsavedWork={false} enabled />);
+    await user.click(await screen.findByRole('button', { name: 'Review app update' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm update & reload' }));
+    rerender(<OfflineSupport busy={reason === 'busy'} hasUnsavedWork={reason === 'draft'} enabled />);
+    await act(async () => {
+      fixture.waiting.state = 'activated';
+      fixture.waiting.dispatchEvent(new Event('statechange'));
+    });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Finish or discard');
+    expect(screen.getByRole('button', { name: 'Not now' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Confirm update & reload' })).toBeDisabled();
+    rerender(<OfflineSupport busy={false} hasUnsavedWork={false} enabled />);
+    expect(screen.getByRole('button', { name: 'Confirm update & reload' })).toBeEnabled();
+  });
+
+  it('re-enables update controls if reload returns without navigating', async () => {
+    const user = userEvent.setup();
+    const fixture = workerFixture();
+    const navigationError = vi.spyOn(console, 'error').mockImplementation((cause: unknown) => {
+      if (!(cause instanceof Error) || !cause.message.includes('Not implemented: navigation')) throw cause;
+    });
+    try {
+      render(<OfflineSupport busy={false} hasUnsavedWork={false} enabled />);
+      await user.click(await screen.findByRole('button', { name: 'Review app update' }));
+      await user.click(screen.getByRole('button', { name: 'Confirm update & reload' }));
+      await act(async () => {
+        fixture.waiting.state = 'activated';
+        fixture.waiting.dispatchEvent(new Event('statechange'));
+      });
+      expect(navigationError).toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: 'Confirm update & reload' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Not now' })).toBeEnabled();
+    } finally { navigationError.mockRestore(); }
+  });
+
   it('does not allow dismissing an update while activation is pending', async () => {
     const user = userEvent.setup();
     const fixture = workerFixture();
@@ -230,6 +270,47 @@ describe('offline status and safe app updates', () => {
     expect(await screen.findByLabelText('Tag new entries with')).toHaveValue('trip-first');
     expect(screen.getByLabelText('Until (optional)')).toHaveValue('');
     await waitFor(() => expect(update).toBeEnabled());
+  });
+
+  it('clears hidden trip and tag rename drafts only when a ledger is replaced', async () => {
+    const user = userEvent.setup();
+    const databaseName = crypto.randomUUID();
+    const repository = createLedgerRepository(databaseName);
+    await repository.load();
+    await repository.createTag({ id: 'trip-fixture', name: 'Synthetic trip', kind: 'trip', archived: false });
+    vi.stubEnv('PROD', true);
+    workerFixture();
+    render(<App databaseName={databaseName} ledgerRepository={repository} initialWorkspace="bookkeeping" today="2027-01-15" />);
+    const update = await screen.findByRole('button', { name: 'Update now' });
+
+    fireEvent.change(await screen.findByLabelText('Until (optional)'), { target: { value: '2027-02-01' } });
+    await user.click(screen.getByRole('button', { name: 'Backup & settings' }));
+    await user.click(await screen.findByRole('button', { name: 'Rename Synthetic trip' }));
+    await user.type(screen.getByLabelText('New name for Synthetic trip'), ' changed');
+    expect(update).toBeDisabled();
+
+    const planFile = new File([], 'plan.json', { type: 'application/json' });
+    Object.defineProperty(planFile, 'text', { value: async () => serializeBackup(syntheticPlan(), '2027-01-15T12:00:00.000Z') });
+    fireEvent.change(screen.getByLabelText('Import ledger, combined or plan JSON'), { target: { files: [planFile] } });
+    await user.click(await screen.findByRole('button', { name: 'Replace listed data' }));
+    await screen.findAllByText(/Backup restored after explicit confirmation/);
+    expect(screen.getByLabelText('New name for Synthetic trip')).toHaveValue('Synthetic trip changed');
+    expect(update).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Back to Bookkeeping' }));
+    expect(screen.getByLabelText('Until (optional)')).toHaveValue('2027-02-01');
+    await user.click(screen.getByRole('button', { name: 'Backup & settings' }));
+
+    const text = serializeBackupV2({ ledger: { categories: defaultCategories, tags: [], transactions: [], preferences: [] } }, '2027-01-15T12:00:00.000Z');
+    const file = new File([], 'replacement.json', { type: 'application/json' });
+    Object.defineProperty(file, 'text', { value: async () => text });
+    fireEvent.change(screen.getByLabelText('Import ledger, combined or plan JSON'), { target: { files: [file] } });
+    await user.click(await screen.findByRole('button', { name: 'Replace listed data' }));
+    expect(await screen.findAllByText(/Backup restored after explicit confirmation/)).not.toHaveLength(0);
+    await waitFor(() => expect(update).toBeEnabled());
+    const unload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(false);
+    expect((await repository.load()).tags).toEqual([]);
   });
 });
 

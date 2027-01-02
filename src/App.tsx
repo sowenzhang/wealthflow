@@ -1237,7 +1237,7 @@ export function App({
             </section>
             </>}
             </div>
-            <LedgerReviewPanel ledger={ledger} month={selectedMonth} today={today} filter={reviewFilter} busy={ledgerBusy}
+            <LedgerReviewPanel key={ledgerEpoch} ledger={ledger} month={selectedMonth} today={today} filter={reviewFilter} busy={ledgerBusy}
               activeTrip={activeTrip} onFilterChange={setReviewFilter} onStartTrip={setActiveTrip} onEndTrip={() => setActiveTrip(undefined)}
               tagCreator={tagCreator} onDraftChange={setTripHasDrafts} />
           </div>}
@@ -1392,7 +1392,7 @@ export function App({
         </details>
       </div>
       {ledger && managementOpened && <div className="settings-page" hidden={!settingsOpen || settingsScope !== 'bookkeeping'}>
-        <LedgerManagement ledger={ledger} busy={ledgerBusy} onSaveCategory={saveCategory} onSaveTag={saveTag} onDeleteTag={deleteTag} onDraftChange={setManagementHasDrafts} />
+        <LedgerManagement key={ledgerEpoch} ledger={ledger} busy={ledgerBusy} onSaveCategory={saveCategory} onSaveTag={saveTag} onDeleteTag={deleteTag} onDraftChange={setManagementHasDrafts} />
       </div>}
       </ErrorBoundary>
     </main>

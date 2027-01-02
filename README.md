@@ -72,7 +72,8 @@ Review the listed sections and counts, export current data first if desired,
 then explicitly choose **Replace listed data**. Import replaces only sections
 present in the file; it never merges. An empty ledger section warns that it
 will delete current ledger records. Cancelled, invalid or failed restores leave
-saved data unchanged.
+saved data unchanged. Replacing the ledger also discards its unfinished entry,
+forecast, trip, category and tag edits; a plan-only restore retains them.
 
 There is no application-set backup size limit. Export and restore currently
 process a whole JSON document in memory, so very large files can exceed a
@@ -139,7 +140,7 @@ Contribution-only fixed prices are the default. Enable **Use my hypothetical ass
 
 Data stays in IndexedDB in this browser profile and origin. Browser cleanup, device loss, or using a different port/origin can make the plan unavailable; keep your own backups. Wealthflow does not encrypt browser storage.
 
-**Offline strategy:** the production worker caches only first-party static HTML/JS/CSS/icons/manifest, not inputs, results, backups or API responses. Financial state remains in IndexedDB. New versions appear in the header and wait for confirmation; unfinished editors and unapplied scenarios block reload. **Later** dismisses the header notice; **Review app update** remains in settings. Other tabs are not automatically reloaded. Save their work before updating. Cache eviction/site cleanup/device loss can still remove data or offline assets; installation is not a backup.
+**Offline strategy:** the production worker caches only first-party static HTML/JS/CSS/icons/manifest, not inputs, results, backups or API responses. Financial state remains in IndexedDB. New versions appear in the header and wait for confirmation; unfinished editors and unapplied scenarios block reload. Safety is checked again after activation if new work starts while it is pending. **Later** dismisses the header notice; **Review app update** remains in settings. Other tabs are not automatically reloaded. Save their work before updating. Cache eviction/site cleanup/device loss can still remove data or offline assets; installation is not a backup.
 
 **Version/migration policy:** IndexedDB version 2 adds ledger stores and
 preserves the existing version 1 Planning store. A fresh install starts in
